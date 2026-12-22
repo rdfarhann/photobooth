@@ -1,0 +1,131 @@
+import { capturePhoto, measureFps } from '@photobooth/camera';
+import { strip4 } from '@photobooth/contracts';
+import { useRef, useState } from 'react';
+import { CameraProblem } from '../camera-ui/CameraProblem';
+import { CameraStage } from '../camera-ui/CameraStage';
+import type { CameraState } from '../camera-ui/use-camera';
+import { compose, usesWorker } from '../imaging-client/compose';
+import { evaluate, LIMITS, percentile, type Measurements } from './device-report';
+
+const COMPOSE_RUNS = 20;
+
+export function CheckScreen({ camera }: { camera: CameraState }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [running, setRunning] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState<Measurements | null>(null);
+  const checks = result && evaluate(result);
+  const allPass = checks?.every((c) => c.pass);
+
+  const run = async () => {
+    const video = videoRef.current;
+    if (!video || !camera.stream) return;
+    setRunning(true);
+    setFailed(false);
+    setResult(null);
+    try {
+      const fps = await measureFps(video);
+      const photo = await capturePhoto(video);
+      const composeMs: number[] = [];
+      for (let i = 0; i < COMPOSE_RUNS; i++) {
+        const photos = strip4.slots.map(() => photo);
+        composeMs.push((await compose(strip4, photos, { 'event.name': 'Uji' })).ms);
+      }
+      setResult({
+        camera: camera.stream.getVideoTracks()[0]?.label ?? '',
+        width: video.videoWidth,
+        height: video.videoHeight,
+        fps,
+        composeMs,
+        worker: usesWorker(),
+      });
+    } catch {
+      setFailed(true);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const save = () => {
+    if (!result) return;
+    const report = {
+      version: 1,
+      createdAt: new Date().toISOString(),
+      userAgent: navigator.userAgent,
+      cpuThreads: navigator.hardwareConcurrency,
+      limits: LIMITS,
+      pass: allPass,
+      ...result,
+      composeP50: percentile(result.composeMs, 50),
+      composeP95: percentile(result.composeMs, 95),
+    };
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'photobooth-cek-perangkat.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <main className="session">
+      <CameraStage stream={camera.stream} videoRef={videoRef}>
+        {camera.error && <CameraProblem error={camera.error} onRetry={camera.retry} />}
+      </CameraStage>
+      <aside className="session-side">
+        <label className="field">
+          <span>Kamera</span>
+          <select
+            value={camera.activeId ?? ''}
+            disabled={running || camera.devices.length === 0}
+            onChange={(e) => {
+              setResult(null);
+              camera.select(e.target.value);
+            }}
+          >
+            {camera.devices.length === 0 && <option value="">Belum ada kamera</option>}
+            {camera.devices.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="button big"
+          disabled={running || !camera.stream}
+          onClick={() => void run()}
+        >
+          {running ? 'Memeriksa…' : 'Periksa perangkat'}
+        </button>
+        <div aria-live="polite">
+          {failed && <p className="bad">Pemeriksaan gagal. Pastikan gambar muncul, lalu ulangi.</p>}
+          {checks && (
+            <>
+              <h1 className={allPass ? 'good' : 'bad'}>
+                {allPass ? 'Perangkat siap' : 'Belum memenuhi syarat'}
+              </h1>
+              <ul className="checks">
+                {checks.map((c) => (
+                  <li key={c.label}>
+                    <span>{c.label}</span>
+                    <strong className={c.pass ? 'good' : 'bad'}>
+                      {c.value} {c.pass ? 'Lolos' : 'Gagal'}
+                    </strong>
+                    {!c.pass && <p className="muted">{c.help}</p>}
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="button quiet" onClick={save}>
+                Simpan laporan
+              </button>
+            </>
+          )}
+        </div>
+      </aside>
+    </main>
+  );
+}
