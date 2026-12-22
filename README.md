@@ -27,6 +27,10 @@ Alamat selain `localhost` harus memakai HTTPS, karena Chrome memblokir kamera di
 
 Halaman masuk dashboard menampilkan tombol **Pemilik**, **Staf**, dan **Admin platform**. Ketiganya akun uji yang hanya ada di laptop. Data tersimpan di `apps/api/.data`; hapus folder itu untuk memulai dari kosong.
 
+### Halaman pemasaran
+
+`pnpm dev` juga membuka landing page di <http://localhost:5176>. Isinya ada di `apps/landing/index.html`. **Sebelum dipasang ke internet, isi nomor WhatsApp di `apps/landing/src/contact.ts`.** Perbarui juga bagian "Yang sudah bisa, dan yang belum" setiap kali ada fitur baru.
+
 ### Menghubungkan booth
 
 1. Di dashboard, buka event yang sudah terbit, pilih **Booth**, lalu klik **Buat kode**.
@@ -151,6 +155,7 @@ pnpm --filter @photobooth/booth exec playwright install chromium
 | --------------------- | ----------------------------------------------------------- |
 | `apps/booth`          | Aplikasi booth: layar, state machine sesi, worker komposisi |
 | `apps/dashboard`      | Dashboard operator dan halaman aktivasi admin               |
+| `apps/landing`        | Halaman pemasaran untuk calon vendor                        |
 | `apps/gallery`        | Halaman foto untuk tamu                                     |
 | `packages/ui`         | Warna dan huruf sawostudio untuk semua aplikasi             |
 | `packages/api-client` | Pemanggil API untuk semua aplikasi                          |

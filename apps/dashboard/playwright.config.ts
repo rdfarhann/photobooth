@@ -10,7 +10,7 @@ const app = (name: string, port: number) => ({
   reuseExistingServer: false,
 });
 
-/** Ketiga aplikasi berjalan bersama API sungguhan dan database kosong di memori. */
+/** Semua aplikasi berjalan bersama API sungguhan dan database kosong di memori. */
 export default defineConfig({
   testDir: './e2e',
   timeout: 90_000,
@@ -50,5 +50,6 @@ export default defineConfig({
     },
     app('booth', 4173),
     app('gallery', 4175),
+    app('landing', 4176),
   ],
 });

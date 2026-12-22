@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — Halaman pemasaran
+
+- Landing page untuk mencari vendor uji coba, dengan booth contoh yang bisa dicoba langsung. Stripnya digambar oleh kode yang sama dengan booth.
+- Pendaftaran dikirim lewat WhatsApp; halaman tidak menyimpan data pengunjung.
+
 ## 0.6.0 — Phase 5: sesi foto lengkap dan mode offline
 
 - Tamu memilih susunan foto dari template event, membaca persetujuan, lalu memotret.

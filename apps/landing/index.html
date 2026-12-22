@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>sawostudio, photobooth event dari laptop Anda</title>
+    <meta
+      name="description"
+      content="Ubah laptop dan webcam menjadi photobooth event bergaya bilik foto lama. Tetap jalan saat internet venue mati. Ikut uji coba sebagai vendor pertama."
+    />
+    <meta property="og:title" content="sawostudio, photobooth event dari laptop Anda" />
+    <meta
+      property="og:description"
+      content="Tetap jalan saat internet venue mati. Coba boothnya langsung di halaman."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="id_ID" />
+    <meta name="theme-color" content="#fff3d0" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#isi">Langsung ke isi</a>
+    <header class="sign">
+      <a class="brand" href="#atas">sawostudio</a>
+      <nav aria-label="Bagian halaman">
+        <a href="#cara">Cara kerja</a>
+        <a href="#paket">Paket</a>
+        <a href="#tanya">Tanya jawab</a>
+      </nav>
+      <a class="button small" href="#ikut">Ikut uji coba</a>
+    </header>
+
+    <main id="isi">
+      <section class="hero" id="atas">
+        <div class="hero-text">
+          <h1>Photobooth yang tetap jalan saat internet venue mati</h1>
+          <p>
+            sawostudio mengubah laptop dan webcam menjadi photobooth bergaya bilik foto lama. Buat
+            event, ketik kodenya di booth, lalu tamu bisa langsung berfoto.
+          </p>
+          <div class="row">
+            <a class="button" href="#ikut">Ikut uji coba</a>
+            <a href="#cara">Lihat cara kerjanya</a>
+          </div>
+        </div>
+
+        <div class="machine" aria-label="Coba boothnya" role="group">
+          <div class="window">
+            <canvas id="pose" width="1080" height="738" aria-hidden="true"></canvas>
+            <div class="curtain left"></div>
+            <div class="curtain right"></div>
+            <p id="count" aria-hidden="true"></p>
+            <div id="flash"></div>
+            <button type="button" class="button big" id="start">Coba boothnya</button>
+          </div>
+          <div class="chute">
+            <div class="slot"></div>
+            <div class="chute-window">
+              <canvas
+                id="strip"
+                role="img"
+                aria-label="Strip contoh dengan nama event Anda"
+              ></canvas>
+            </div>
+          </div>
+          <div class="controls">
+            <div class="field">
+              <label for="event-name">Nama event Anda</label>
+              <input id="event-name" maxlength="28" value="Rani &amp; Bagas" autocomplete="off" />
+            </div>
+            <fieldset id="frames">
+              <legend>Frame</legend>
+            </fieldset>
+            <fieldset id="filters">
+              <legend>Warna film</legend>
+            </fieldset>
+          </div>
+          <p class="hidden" role="status" id="status"></p>
+        </div>
+      </section>
+
+      <section class="offline">
+        <div class="wrap">
+          <h2>Kami matikan internetnya. Lalu Chrome-nya.</h2>
+          <p class="lead">
+            Setiap foto ditulis ke laptop sebelum layar berikutnya tampil. Ini yang terjadi saat
+            kami sengaja merusak keadaannya.
+          </p>
+          <dl>
+            <div>
+              <dt>Internet diputus</dt>
+              <dd>Booth tetap terbuka dan tamu menyelesaikan sesinya sampai strip jadi.</dd>
+            </div>
+            <div>
+              <dt>Chrome dimatikan paksa di tengah sesi</dt>
+              <dd>Foto yang sudah diambil utuh. Tamu melanjutkan dari foto terakhir.</dd>
+            </div>
+            <div>
+              <dt>100 sesi tanpa jeda</dt>
+              <dd>Semua foto dan strip tersimpan, dan booth tidak melambat.</dd>
+            </div>
+          </dl>
+          <p class="note">
+            Hasil uji kami sendiri dengan kamera tiruan. Uji di event sungguhan kami lakukan bersama
+            vendor uji coba.
+          </p>
+        </div>
+      </section>
+
+      <section class="how wrap" id="cara">
+        <h2>Tiga langkah sebelum tamu datang</h2>
+        <ol>
+          <li>
+            <img
+              src="./src/assets/event.webp"
+              width="1200"
+              height="800"
+              alt="Halaman membuat event, berisi nama, tanggal, dan jam"
+              loading="lazy"
+            />
+            <h3>Buat event</h3>
+            <p>
+              Isi nama dan tanggalnya. Nama itu tercetak di setiap strip dan tampil di layar booth.
+            </p>
+          </li>
+          <li>
+            <img
+              src="./src/assets/kode.webp"
+              width="1200"
+              height="800"
+              alt="Kode delapan karakter untuk menghubungkan booth"
+              loading="lazy"
+            />
+            <h3>Hubungkan booth</h3>
+            <p>Buka booth di Chrome, ketik kode delapan karakter, lalu buat PIN operator.</p>
+          </li>
+          <li>
+            <img
+              src="./src/assets/edit.webp"
+              width="1200"
+              height="800"
+              alt="Layar tamu untuk memilih frame, warna film, dan mengulang foto"
+              loading="lazy"
+            />
+            <h3>Tamu berfoto sendiri</h3>
+            <p>Hitung mundur, ulangi foto yang kurang pas, pilih frame dan warna, strip jadi.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="wall">
+        <div class="wrap">
+          <h2>Empat frame, semuanya memakai nama event Anda</h2>
+          <div id="wall"></div>
+          <p>
+            Ada empat susunan: strip 4 foto, strip 3 foto, kartu 4 foto, dan kartu 1 foto. Semuanya
+            300 DPI, siap cetak.
+          </p>
+        </div>
+      </section>
+
+      <section class="watch wrap">
+        <img
+          src="./src/assets/pantau.webp"
+          width="780"
+          height="1240"
+          alt="Kondisi booth dilihat dari ponsel: online, kamera siap, sisa ruang"
+          loading="lazy"
+        />
+        <div>
+          <h2>Tahu kondisi booth tanpa berdiri di sampingnya</h2>
+          <p>
+            Dari ponsel, Anda melihat booth mana yang online, apakah kameranya siap, dan berapa sisa
+            ruang laptopnya.
+          </p>
+          <h3>Tamu tahu fotonya diapakan</h3>
+          <p>
+            Sebelum berfoto, tamu membaca berapa lama fotonya disimpan dan menyetujuinya. Setelah
+            waktunya habis, foto dihapus otomatis.
+          </p>
+          <h3>Tim punya akses sesuai tugasnya</h3>
+          <p>
+            Kru bisa menghubungkan booth tanpa bisa mengubah event. Akses booth atau anggota bisa
+            dicabut kapan saja.
+          </p>
+        </div>
+      </section>
+
+      <section class="plans" id="paket">
+        <div class="wrap">
+          <h2>Bayar per event, bukan per bulan</h2>
+          <div class="tickets">
+            <article>
+              <h3>Gratis</h3>
+              <ul>
+                <li>1 event per bulan</li>
+                <li>30 sesi foto</li>
+                <li>Foto disimpan 7 hari</li>
+                <li>Ada tulisan sawostudio di strip</li>
+              </ul>
+            </article>
+            <article class="paid">
+              <h3>Berbayar per event</h3>
+              <ul>
+                <li>Sesi tidak dibatasi</li>
+                <li>Foto disimpan sampai 90 hari</li>
+                <li>Strip tanpa tulisan sawostudio</li>
+                <li>Bayar hanya saat ada event</li>
+              </ul>
+              <p>Harganya belum kami tetapkan. Vendor uji coba ikut memberi masukan.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="state wrap">
+        <h2>Yang sudah bisa, dan yang belum</h2>
+        <div class="columns">
+          <div>
+            <h3>Sudah bisa</h3>
+            <ul>
+              <li>Berfoto, mengulang, frame, dan warna film</li>
+              <li>Berjalan tanpa internet</li>
+              <li>Mengunduh dan mencetak lewat Chrome dari laptop booth</li>
+              <li>Dashboard event, tim, dan kondisi booth</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Sedang dikerjakan</h3>
+            <ul>
+              <li>Kode QR supaya tamu mengunduh ke ponselnya</li>
+              <li>Galeri online per event</li>
+              <li>Mengunggah desain frame sendiri</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Belum direncanakan untuk rilis pertama</h3>
+            <ul>
+              <li>Kamera DSLR</li>
+              <li>Cetak otomatis tanpa operator</li>
+              <li>Video dan GIF</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="faq wrap" id="tanya">
+        <h2>Tanya jawab</h2>
+        <details>
+          <summary>Alat apa yang dibutuhkan?</summary>
+          <p>
+            Laptop Windows dengan Chrome dan webcam minimal 720p dan 24 fps. Ada halaman cek
+            perangkat untuk memastikan laptop Anda cukup kuat sebelum hari acara.
+          </p>
+        </details>
+        <details>
+          <summary>Harus memasang aplikasi?</summary>
+          <p>Tidak. Booth dan dashboard dibuka di Chrome.</p>
+        </details>
+        <details>
+          <summary>Kapan internet dibutuhkan?</summary>
+          <p>
+            Saat menyiapkan event dan menghubungkan booth. Setelah itu tamu bisa terus berfoto walau
+            internetnya putus.
+          </p>
+        </details>
+        <details>
+          <summary>Bisa langsung dicetak?</summary>
+          <p>
+            Bisa, dari panel operator lewat menu cetak Chrome ke printer yang terpasang di laptop.
+            Cetak otomatis belum ada.
+          </p>
+        </details>
+        <details>
+          <summary>Apa yang diharapkan dari vendor uji coba?</summary>
+          <p>
+            Memakai sawostudio di satu event sungguhan, lalu menceritakan apa yang merepotkan.
+            Selama uji coba, siapkan juga booth yang biasa Anda pakai sebagai cadangan.
+          </p>
+        </details>
+      </section>
+
+      <section class="join" id="ikut">
+        <form class="paper" id="join">
+          <h2>Ikut uji coba</h2>
+          <p>Kami mencari beberapa vendor photobooth untuk memakai sawostudio lebih dulu.</p>
+          <div class="fields">
+            <div class="field">
+              <label for="name">Nama atau usaha</label>
+              <input id="name" required maxlength="60" autocomplete="organization" />
+            </div>
+            <div class="field">
+              <label for="city">Kota</label>
+              <input id="city" required maxlength="40" autocomplete="address-level2" />
+            </div>
+            <div class="field">
+              <label for="booths">Jumlah booth</label>
+              <select id="booths">
+                <option>Belum punya</option>
+                <option selected>1</option>
+                <option>2 sampai 5</option>
+                <option>Lebih dari 5</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="events">Event per bulan</label>
+              <select id="events">
+                <option>Belum rutin</option>
+                <option selected>1 sampai 4</option>
+                <option>5 sampai 10</option>
+                <option>Lebih dari 10</option>
+              </select>
+            </div>
+          </div>
+          <a class="button" id="send" href="https://wa.me/" target="_blank" rel="noreferrer">
+            Kirim lewat WhatsApp
+          </a>
+          <p class="note">
+            WhatsApp terbuka dengan pesan yang sudah terisi, dan Anda yang menekan kirim. Halaman
+            ini tidak menyimpan data Anda.
+          </p>
+        </form>
+      </section>
+    </main>
+    <footer>
+      <p class="brand">sawostudio</p>
+      <p>Photobooth event dari laptop Anda.</p>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

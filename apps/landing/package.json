@@ -1,0 +1,22 @@
+{
+  "name": "@photobooth/landing",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@photobooth/contracts": "workspace:*",
+    "@photobooth/imaging": "workspace:*",
+    "@photobooth/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "vite": "8.4.5",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}
