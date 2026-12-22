@@ -1,4 +1,4 @@
-# Photobooth
+# sawostudio photobooth
 
 Photobooth berbasis browser yang ditujukan untuk event. Repo ini berada di **Phase 1**: prototipe kamera, komposisi strip, dan pemeriksaan perangkat. Belum ada backend, penyimpanan, atau QR.
 
@@ -16,9 +16,9 @@ Buka <http://localhost:5173> di Chrome, lalu izinkan kamera. Alamat selain `loca
 
 ## Memeriksa webcam
 
-1. Buka **Cek perangkat**, pilih webcam, lalu klik **Periksa perangkat**.
+1. Klik **Cek perangkat** di kanan atas, pilih webcam, lalu klik **Periksa perangkat**.
 2. Simpan laporan JSON-nya. Laporan berisi nama kamera, versi Chrome, dan hasil ukur, tanpa foto.
-3. Kembali ke **Foto**, ambil satu strip, lalu periksa hasil unduhannya: wajah tajam, tulisan tidak terbalik, dan kepala tidak terpotong.
+3. Klik **Kembali ke booth**, ambil satu strip, lalu periksa hasil unduhannya: wajah tajam, tulisan tidak terbalik, dan kepala tidak terpotong.
 
 | Yang diukur          | Batas lolos        |
 | -------------------- | ------------------ |
@@ -51,5 +51,7 @@ pnpm --filter @photobooth/booth exec playwright install chromium
 | `packages/imaging`   | Crop, komposisi, ekspor 300 DPI. Tanpa React                |
 | `packages/contracts` | Skema template dan template bawaan                          |
 | `docs/adr`           | Catatan keputusan teknis                                    |
+
+Desain layar: [kanvas desain sawostudio](https://claude.ai/artifact/AD9VRYmTJtneRC8Rdmv2g4).
 
 Riwayat perubahan ada di [CHANGELOG.md](CHANGELOG.md).

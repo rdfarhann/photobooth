@@ -8,6 +8,10 @@ export type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingConte
 
 export const JPEG_QUALITY = 0.92;
 
+/** Aplikasi memuat font ini lebih dulu. Bila gagal, font sistem dipakai dan strip tetap jadi. */
+export const FONT_FAMILY = { display: 'Bowlby One', body: 'Hanken Grotesk Variable' } as const;
+const FONT_WEIGHT = { display: 400, body: 600 } as const;
+
 export function fillText(value: string, variables: TextVariables): string {
   return value.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key: string) => variables[key] ?? '');
 }
@@ -40,7 +44,7 @@ export function drawTemplate(
   ctx.textBaseline = 'middle';
   for (const text of template.texts) {
     ctx.fillStyle = text.color;
-    ctx.font = `${text.weight} ${text.size}px system-ui, "Segoe UI", sans-serif`;
+    ctx.font = `${FONT_WEIGHT[text.font]} ${text.size}px "${FONT_FAMILY[text.font]}", system-ui, sans-serif`;
     ctx.fillText(fillText(text.value, variables), text.x * width, text.y * height, width * 0.9);
   }
 }

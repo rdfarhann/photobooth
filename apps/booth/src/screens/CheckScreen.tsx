@@ -5,11 +5,18 @@ import { CameraProblem } from '../camera-ui/CameraProblem';
 import { CameraStage } from '../camera-ui/CameraStage';
 import type { CameraState } from '../camera-ui/use-camera';
 import { compose, usesWorker } from '../imaging-client/compose';
+import { COUNTDOWNS } from '../settings';
 import { evaluate, LIMITS, percentile, type Measurements } from './device-report';
 
 const COMPOSE_RUNS = 20;
 
-export function CheckScreen({ camera }: { camera: CameraState }) {
+interface Props {
+  camera: CameraState;
+  countdown: number;
+  onCountdown: (seconds: number) => void;
+}
+
+export function CheckScreen({ camera, countdown, onCountdown }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -64,17 +71,23 @@ export function CheckScreen({ camera }: { camera: CameraState }) {
     );
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'photobooth-cek-perangkat.json';
+    link.download = 'sawostudio-cek-perangkat.json';
     link.click();
     URL.revokeObjectURL(url);
   };
 
   return (
-    <main className="session">
+    <main className="check">
+      <header className="check-head">
+        <h1>Cek perangkat</h1>
+        <a className="button quiet" href="#">
+          Kembali ke booth
+        </a>
+      </header>
       <CameraStage stream={camera.stream} videoRef={videoRef}>
         {camera.error && <CameraProblem error={camera.error} onRetry={camera.retry} />}
       </CameraStage>
-      <aside className="session-side">
+      <aside className="check-side">
         <label className="field">
           <span>Kamera</span>
           <select
@@ -93,9 +106,25 @@ export function CheckScreen({ camera }: { camera: CameraState }) {
             ))}
           </select>
         </label>
+        <fieldset className="choices">
+          <legend>Hitung mundur sebelum foto</legend>
+          {COUNTDOWNS.map((seconds) => (
+            <label key={seconds}>
+              <input
+                type="radio"
+                name="countdown"
+                checked={countdown === seconds}
+                onChange={() => {
+                  onCountdown(seconds);
+                }}
+              />
+              <span>{seconds} dtk</span>
+            </label>
+          ))}
+        </fieldset>
         <button
           type="button"
-          className="button big"
+          className="button"
           disabled={running || !camera.stream}
           onClick={() => void run()}
         >
@@ -105,9 +134,9 @@ export function CheckScreen({ camera }: { camera: CameraState }) {
           {failed && <p className="bad">Pemeriksaan gagal. Pastikan gambar muncul, lalu ulangi.</p>}
           {checks && (
             <>
-              <h1 className={allPass ? 'good' : 'bad'}>
+              <h2 className={allPass ? 'good' : 'bad'}>
                 {allPass ? 'Perangkat siap' : 'Belum memenuhi syarat'}
-              </h1>
+              </h2>
               <ul className="checks">
                 {checks.map((c) => (
                   <li key={c.label}>

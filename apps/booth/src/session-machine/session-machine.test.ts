@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor, fromPromise } from 'xstate';
-import { sessionMachine, type Composed } from './session-machine';
+import { CURTAIN_MS, sessionMachine, type Composed } from './session-machine';
 
 function start(capture = vi.fn(() => Promise.resolve(new Blob(['foto'])))) {
   const compose = vi.fn(({ input }: { input: { photos: Blob[] } }) =>
@@ -26,7 +26,7 @@ describe('sessionMachine', () => {
   it('mengambil empat foto lalu menyusunnya satu kali', async () => {
     const { actor, capture, compose } = start();
     actor.send({ type: 'START', video: null });
-    await vi.advanceTimersByTimeAsync(4 * 3700);
+    await vi.advanceTimersByTimeAsync(CURTAIN_MS + 4 * 3700);
     expect(actor.getSnapshot().value).toBe('result');
     expect(capture).toHaveBeenCalledTimes(4);
     expect(compose).toHaveBeenCalledTimes(1);
@@ -38,7 +38,7 @@ describe('sessionMachine', () => {
     const seen = new Set<number>();
     actor.subscribe((s) => s.matches('countdown') && seen.add(s.context.remaining));
     actor.send({ type: 'START', video: null });
-    await vi.advanceTimersByTimeAsync(2950);
+    await vi.advanceTimersByTimeAsync(CURTAIN_MS + 2950);
     expect(capture).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(150);
     expect(capture).toHaveBeenCalledTimes(1);
@@ -49,7 +49,7 @@ describe('sessionMachine', () => {
     const { actor, capture } = start();
     actor.send({ type: 'START', video: null });
     actor.send({ type: 'START', video: null });
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(CURTAIN_MS + 1000);
     actor.send({ type: 'START', video: null });
     await vi.advanceTimersByTimeAsync(2100);
     expect(capture).toHaveBeenCalledTimes(1);
@@ -58,7 +58,7 @@ describe('sessionMachine', () => {
   it('batal menghentikan countdown dan membuang foto', async () => {
     const { actor, capture } = start();
     actor.send({ type: 'START', video: null });
-    await vi.advanceTimersByTimeAsync(4000);
+    await vi.advanceTimersByTimeAsync(CURTAIN_MS + 4000);
     actor.send({ type: 'CANCEL' });
     await vi.advanceTimersByTimeAsync(20_000);
     expect(actor.getSnapshot().value).toBe('idle');
@@ -69,7 +69,7 @@ describe('sessionMachine', () => {
   it('kamera gagal masuk ke status failed dan bisa dimulai lagi', async () => {
     const { actor } = start(vi.fn(() => Promise.reject(new Error('lepas'))));
     actor.send({ type: 'START', video: null });
-    await vi.advanceTimersByTimeAsync(3200);
+    await vi.advanceTimersByTimeAsync(CURTAIN_MS + 3200);
     expect(actor.getSnapshot().value).toBe('failed');
     actor.send({ type: 'RESET' });
     expect(actor.getSnapshot().value).toBe('idle');

@@ -2,13 +2,16 @@ import { capturePhoto, CameraError } from '@photobooth/camera';
 import { strip4 } from '@photobooth/contracts';
 import { slotToPixels } from '@photobooth/imaging';
 import { useMachine } from '@xstate/react';
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { fromPromise } from 'xstate';
 import { CameraProblem } from '../camera-ui/CameraProblem';
 import { CameraStage } from '../camera-ui/CameraStage';
 import type { CameraState } from '../camera-ui/use-camera';
 import { compose } from '../imaging-client/compose';
 import { sessionMachine, type Composed } from '../session-machine/session-machine';
+import { BRAND } from '../settings';
+import { OpeningScreen } from './OpeningScreen';
+import { ResultScreen } from './ResultScreen';
 import { useObjectUrl } from './use-object-url';
 
 const template = strip4;
@@ -16,7 +19,7 @@ const firstSlot = template.slots[0];
 const slotSize = firstSlot && slotToPixels(firstSlot, template.canvas);
 
 const eventText = () => ({
-  'event.name': 'Photobooth',
+  'event.name': BRAND,
   'event.date': new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date()),
 });
 
@@ -31,108 +34,104 @@ const boothMachine = sessionMachine.provide({
   },
 });
 
-function Thumbnail({ photo, index, active }: { photo?: Blob; index: number; active: boolean }) {
+function Lamp({
+  photo,
+  index,
+  active,
+}: {
+  photo: Blob | undefined;
+  index: number;
+  active: boolean;
+}) {
   const url = useObjectUrl(photo);
   return (
-    <li className="shot" data-active={active}>
-      {url ? <img src={url} alt={`Foto ${index + 1}`} /> : <span>{index + 1}</span>}
+    <li className="lamp" data-active={active}>
+      {url ? <img src={url} alt={`Foto ${index + 1}`} /> : index + 1}
     </li>
   );
 }
 
-export function SessionScreen({ camera }: { camera: CameraState }) {
+interface Props {
+  camera: CameraState;
+  countdownSeconds: number;
+}
+
+export function SessionScreen({ camera, countdownSeconds }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [state, send] = useMachine(boothMachine, {
-    input: { shots: template.slots.length, countdownSeconds: 3 },
+    input: { shots: template.slots.length, countdownSeconds },
   });
-  const { photos, result, remaining, shots, countdownSeconds } = state.context;
-  const resultUrl = useObjectUrl(result?.blob);
-  const running = !state.matches('idle') && !state.matches('result') && !state.matches('failed');
+  const { photos, result, remaining, shots } = state.context;
+  const idle = state.matches('idle');
+  const done = state.matches('result');
+  const busy = !idle && !done && !state.matches('failed');
 
+  const reset = useCallback(() => {
+    send({ type: 'RESET' });
+  }, [send]);
+  const start = () => {
+    send({ type: 'START', video: videoRef.current });
+  };
   // Kamera bermasalah di tengah sesi: buang sesi itu supaya tamu bisa langsung mulai lagi.
   const recover = () => {
     send({ type: 'CANCEL' });
-    send({ type: 'RESET' });
+    reset();
     camera.retry();
   };
 
-  if (state.matches('result')) {
-    return (
-      <main className="result">
-        {resultUrl && <img className="strip" src={resultUrl} alt="Strip berisi empat foto" />}
-        <div className="result-side">
-          <h1>Strip sudah jadi</h1>
-          <p className="muted">
-            Tersusun dalam{' '}
-            <strong data-testid="compose-ms">{Math.round(result?.ms ?? 0)} ms</strong>. Ukuran{' '}
-            {template.canvas.width}×{template.canvas.height} piksel, siap cetak 2×6 inci.
-          </p>
-          <div className="actions">
-            <a className="button" href={resultUrl} download="photobooth-strip.jpg">
-              Unduh strip
-            </a>
-            <button
-              type="button"
-              className="button quiet"
-              onClick={() => {
-                send({ type: 'RESET' });
-              }}
-            >
-              Foto lagi
-            </button>
-          </div>
-        </div>
-      </main>
-    );
-  }
+  const half = Math.ceil(shots / 2);
+  const lamps = (from: number, to: number) => (
+    <ol className="lamps" start={from + 1}>
+      {Array.from({ length: to - from }, (_, i) => from + i).map((i) => (
+        <Lamp key={i} index={i} photo={photos[i]} active={busy && i === photos.length} />
+      ))}
+    </ol>
+  );
 
   return (
-    <main className="session">
-      <CameraStage
-        stream={camera.stream}
-        videoRef={videoRef}
-        {...(slotSize ? { slot: slotSize } : {})}
-      >
-        {camera.error && <CameraProblem error={camera.error} onRetry={recover} />}
-        {!camera.error && state.matches('countdown') && remaining > 0 && (
-          <div className="countdown" key={remaining} aria-live="assertive">
-            {remaining}
-          </div>
-        )}
-        {state.matches('captured') && <div className="flash" key={photos.length} />}
-        {state.matches('composing') && <div className="stage-message">Menyusun strip…</div>}
-        {state.matches('failed') && !camera.error && (
-          <div className="stage-message" role="alert">
-            <h2>Sesi terhenti</h2>
-            <p>Foto terakhir gagal diproses. Pastikan gambar kamera muncul, lalu ulangi.</p>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                send({ type: 'RESET' });
-              }}
-            >
-              Ulangi
-            </button>
-          </div>
-        )}
-      </CameraStage>
-
-      <aside className="session-side">
-        <ol className="shots" aria-label="Foto dalam sesi">
-          {Array.from({ length: shots }, (_, i) => {
-            const photo = photos[i];
-            return (
-              <Thumbnail
-                key={i}
-                index={i}
-                active={running && i === photos.length}
-                {...(photo ? { photo } : {})}
-              />
-            );
-          })}
-        </ol>
-        {running ? (
+    <>
+      {/* Bilik selalu terpasang di belakang layar lain, jadi kamera sudah siap saat tirai dibuka. */}
+      <div className="screen room" inert={idle || done}>
+        <p className="lens">
+          Lihat ke lensa <span aria-hidden="true" />
+        </p>
+        <div className="room-row">
+          {lamps(0, half)}
+          <CameraStage
+            stream={camera.stream}
+            videoRef={videoRef}
+            {...(slotSize ? { slotRatio: slotSize.w / slotSize.h } : {})}
+          >
+            {busy && camera.error && <CameraProblem error={camera.error} onRetry={recover} />}
+            {!camera.error && state.matches('countdown') && remaining > 0 && (
+              <div className="countdown" key={remaining} aria-live="assertive">
+                {remaining}
+              </div>
+            )}
+            {state.matches('captured') && <div className="flash" key={photos.length} />}
+            {state.matches('composing') && <div className="stage-message">Menyusun strip…</div>}
+            {state.matches('failed') && (
+              <div className="stage-message" role="alert">
+                {camera.error ? (
+                  <CameraProblem error={camera.error} onRetry={recover} />
+                ) : (
+                  <>
+                    <h2>Sesi terhenti</h2>
+                    <p>Foto terakhir gagal diproses. Pastikan gambar kamera muncul, lalu ulangi.</p>
+                    <button type="button" className="button" onClick={reset}>
+                      Ulangi
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </CameraStage>
+          {lamps(half, shots)}
+        </div>
+        <div className="room-foot">
+          <span>
+            {photos.length < shots ? `Foto ${photos.length + 1} dari ${shots}` : 'Selesai'}
+          </span>
           <button
             type="button"
             className="button quiet"
@@ -142,37 +141,26 @@ export function SessionScreen({ camera }: { camera: CameraState }) {
           >
             Batal
           </button>
-        ) : (
-          <>
-            <fieldset className="choices">
-              <legend>Hitung mundur</legend>
-              {[3, 5, 10].map((seconds) => (
-                <label key={seconds}>
-                  <input
-                    type="radio"
-                    name="countdown"
-                    checked={countdownSeconds === seconds}
-                    onChange={() => {
-                      send({ type: 'SET_COUNTDOWN', seconds });
-                    }}
-                  />
-                  <span>{seconds} dtk</span>
-                </label>
-              ))}
-            </fieldset>
-            <button
-              type="button"
-              className="button big"
-              disabled={!camera.stream || !state.matches('idle')}
-              onClick={() => {
-                send({ type: 'START', video: videoRef.current });
-              }}
-            >
-              Mulai foto
-            </button>
-          </>
-        )}
-      </aside>
-    </main>
+        </div>
+      </div>
+
+      {state.matches('opening') && (
+        <div className="reveal" aria-hidden="true">
+          <div />
+          <div />
+        </div>
+      )}
+      {idle && <OpeningScreen camera={camera} onStart={start} />}
+      {done && result && (
+        <ResultScreen
+          result={result}
+          onDone={reset}
+          onAgain={() => {
+            reset();
+            start();
+          }}
+        />
+      )}
+    </>
   );
 }

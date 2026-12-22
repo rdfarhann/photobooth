@@ -1,5 +1,6 @@
 import type { Template } from '@photobooth/contracts';
 import { composeToJpeg, type TextVariables } from '@photobooth/imaging';
+import { loadFonts } from './fonts';
 import type { ComposeRequest, ComposeResponse } from './protocol';
 
 interface Pending {
@@ -48,6 +49,6 @@ export async function compose(
         pending.set(request.id, { resolve, reject });
         getWorker().postMessage(request);
       })
-    : await composeToJpeg(template, photos, variables);
+    : await loadFonts(document.fonts).then(() => composeToJpeg(template, photos, variables));
   return { blob, ms: performance.now() - start };
 }

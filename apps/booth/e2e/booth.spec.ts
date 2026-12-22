@@ -28,12 +28,13 @@ test('empat foto menjadi strip siap cetak yang tidak tercermin', async ({ page }
   await expect(page.locator('video')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
   await page.getByRole('button', { name: 'Mulai foto' }).click();
   await expect(page.locator('.countdown')).toHaveText('3');
-  await expect(page.getByRole('heading', { name: 'Strip sudah jadi' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Ini strip kalian!' })).toBeVisible({
     timeout: 30_000,
   });
 
-  const ms = parseInt(await page.getByTestId('compose-ms').innerText());
-  expect(ms).toBeLessThanOrEqual(2000);
+  expect(Number(await page.locator('.result').getAttribute('data-compose-ms'))).toBeLessThanOrEqual(
+    2000,
+  );
 
   const download = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Unduh strip' }).click();
@@ -65,6 +66,42 @@ test('tombol Mulai terlihat tanpa menggulir di laptop 1366×768', async ({ page 
   await page.setViewportSize({ width: 1366, height: 640 });
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeInViewport({ ratio: 1 });
+});
+
+test('foto lagi langsung memulai sesi baru, dan layar hasil kembali sendiri', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await expect(page.getByText('sawostudio')).toBeVisible();
+  const toResult = async () => {
+    // Jam dipercepat, tetapi menyimpan foto tetap butuh waktu sungguhan di antara langkah.
+    for (let i = 0; i < 120; i++) {
+      if (await page.locator('.result').isVisible()) return;
+      await page.clock.runFor(250);
+      await page.waitForTimeout(40);
+    }
+    await expect(page.locator('.result')).toBeVisible();
+  };
+  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await toResult();
+
+  await page.getByRole('button', { name: 'Foto lagi' }).click();
+  await expect(page.getByText('Foto 1 dari 4')).toBeVisible();
+  await toResult();
+
+  await page.getByRole('button', { name: 'Tambah 30 detik' }).click();
+  await page.clock.runFor(60_000);
+  await expect(page.getByRole('heading', { name: 'Ini strip kalian!' })).toBeVisible();
+  await page.clock.runFor(16_000);
+  await expect(page.getByRole('heading', { name: 'Siap bergaya?' })).toBeVisible();
+});
+
+test('hitung mundur pilihan operator dipakai di sesi berikutnya', async ({ page }) => {
+  await page.goto('/#cek');
+  await page.getByLabel('5 dtk').check();
+  await page.getByRole('link', { name: 'Kembali ke booth' }).click();
+  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await expect(page.locator('.countdown')).toHaveText('5');
 });
 
 test('sesi bisa dibatalkan lalu dimulai lagi', async ({ page }) => {

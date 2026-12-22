@@ -1,7 +1,7 @@
 {
   "name": "@photobooth/booth",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,8 +11,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "5.3.2",
-    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/hanken-grotesk": "5.3.1",
+    "@fontsource/bowlby-one": "5.3.1",
     "@photobooth/camera": "workspace:*",
     "@photobooth/contracts": "workspace:*",
     "@photobooth/imaging": "workspace:*",

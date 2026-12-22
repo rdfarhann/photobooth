@@ -21,9 +21,11 @@ type Event =
   | { type: 'START'; video: HTMLVideoElement | null }
   | { type: 'CANCEL' }
   | { type: 'RESET' }
-  | { type: 'SET_COUNTDOWN'; seconds: number }
   | { type: 'TICK'; remaining: number }
   | { type: 'COUNTDOWN_DONE' };
+
+/** Sama dengan durasi animasi tirai di styles.css. */
+export const CURTAIN_MS = 1000;
 
 const cleared = { photos: [], result: null, error: null, remaining: 0, video: null };
 
@@ -70,13 +72,15 @@ export const sessionMachine = setup({
     idle: {
       on: {
         START: {
-          target: 'countdown',
+          target: 'opening',
           actions: ['clear', assign({ video: ({ event }) => event.video })],
         },
-        SET_COUNTDOWN: {
-          actions: assign({ countdownSeconds: ({ event }) => event.seconds }),
-        },
       },
+    },
+    opening: {
+      // Tirai terbuka dulu, supaya hitungan pertama tidak terpotong.
+      after: { [CURTAIN_MS]: 'countdown' },
+      on: { CANCEL: { target: 'idle', actions: 'clear' } },
     },
     countdown: {
       invoke: {

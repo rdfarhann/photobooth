@@ -27,7 +27,7 @@ export const templateSchema = z.object({
         y: unit,
         size: z.number().positive(),
         color: z.string().regex(/^#[0-9a-f]{6}$/i),
-        weight: z.number().int().min(100).max(900).default(400),
+        font: z.enum(['display', 'body']).default('body'),
       }),
     )
     .default([]),

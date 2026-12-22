@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { useCamera } from './camera-ui/use-camera';
 import { CheckScreen } from './screens/CheckScreen';
 import { SessionScreen } from './screens/SessionScreen';
-
-const CHECK = '#cek';
+import { loadCountdown, saveCountdown } from './settings';
 
 export function App() {
   const [hash, setHash] = useState(window.location.hash);
+  const [countdown, setCountdown] = useState(loadCountdown);
   const camera = useCamera();
 
   useEffect(() => {
@@ -19,21 +19,17 @@ export function App() {
     };
   }, []);
 
-  const checking = hash === CHECK;
-  return (
-    <div className="app">
-      <header>
-        <span className="brand">Photobooth</span>
-        <nav>
-          <a href="#" aria-current={checking ? undefined : 'page'}>
-            Foto
-          </a>
-          <a href={CHECK} aria-current={checking ? 'page' : undefined}>
-            Cek perangkat
-          </a>
-        </nav>
-      </header>
-      {checking ? <CheckScreen camera={camera} /> : <SessionScreen camera={camera} />}
-    </div>
-  );
+  if (hash === '#cek') {
+    return (
+      <CheckScreen
+        camera={camera}
+        countdown={countdown}
+        onCountdown={(seconds) => {
+          setCountdown(seconds);
+          saveCountdown(seconds);
+        }}
+      />
+    );
+  }
+  return <SessionScreen camera={camera} countdownSeconds={countdown} />;
 }
