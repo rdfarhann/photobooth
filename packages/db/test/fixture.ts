@@ -60,7 +60,18 @@ export async function seedTenant(db: Database, label: string): Promise<Tenant> {
   await db
     .insert(schema.organizations)
     .values({ id: orgId, name: label, slug: `${label}-${orgId}` });
-  await db.insert(schema.orgMembers).values({ orgId, userId: t.userId, role: 'owner' });
+  await db
+    .insert(schema.orgMembers)
+    .values({ orgId, userId: t.userId, email: `${label}@contoh.test`, role: 'owner' });
+  await db.insert(schema.invitations).values({
+    id: randomUUID(),
+    orgId,
+    email: `undangan-${label}@contoh.test`,
+    role: 'staff',
+    tokenHash: sha256(randomUUID()),
+    invitedBy: t.userId,
+    expiresAt: new Date(Date.now() + 86_400_000),
+  });
   await db.insert(schema.events).values({
     id: eventId,
     orgId,

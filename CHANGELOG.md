@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.5.1 — Alur operator lebih sederhana
+
+- Membuat event cukup mengisi nama dan tanggal. Jam, template pertama, dan nama booth sudah terisi; isian lain ada di **Pengaturan lain**.
+- Setiap event menampilkan satu tombol untuk langkah berikutnya. Setelah terbit, halaman langsung pindah ke Booth.
+- Tombol **Buka dan hubungkan** membawa kode ke booth di laptop yang sama. Kode yang diketik langsung dikirim setelah lengkap.
+- PIN dibuat di layar sendiri setelah booth terhubung, dan tidak langsung ditanyakan lagi.
+- Panel booth menyebut apakah booth siap dan cara memperbaiki yang bermasalah. **Mulai booth** mengunci panel dan membuka layar penuh.
+- Tamu bisa memulai dengan spasi, Enter, atau remote presentasi.
+- Pesan singkat muncul setiap kali perubahan tersimpan. Area sentuh tombol diperbesar.
+- Tidak ada migrasi baru.
+
+## 0.5.0 — Phase 4: tampilan
+
+- Dashboard operator: masuk, daftar, reset kata sandi, event, template, booth, sesi, aktivasi, tim, dan halaman aktivasi admin.
+- Verifikasi dua langkah, dipaksa di server: kata sandi saja tidak cukup untuk akun yang memasangnya.
+- Booth bisa dihubungkan dengan kode, menampilkan nama dan sapaan event, melapor setiap menit, dan punya panel operator ber-PIN. Data event tersimpan, jadi booth tetap jalan tanpa internet.
+- Strip memuat nama dan tanggal event yang terhubung.
+- Galeri tamu dengan halaman privasi dan hapus foto. Fotonya masih gambar contoh sampai Phase 6.
+- Usaha baru langsung mendapat empat template siap pakai.
+- `pnpm dev` menjalankan semua aplikasi dan API sekaligus.
+- Satu migrasi baru: jalankan `pnpm db:migrate`.
+
+## 0.4.0 — Phase 3: login, peran, dan pairing booth
+
+- Login operator lewat Supabase. Tanda tangan, penerbit, masa berlaku, dan peran token diperiksa di setiap permintaan.
+- Organisasi, anggota, dan undangan lewat email dengan peran owner, admin, dan staff. Pemilik terakhir tidak bisa dikeluarkan.
+- Booth dihubungkan dengan kode 8 karakter yang berlaku 10 menit dan hanya sekali. Tokennya berlaku 90 hari dan bisa dicabut seketika.
+- Batas paket gratis: 1 event per bulan diperiksa saat event diterbitkan, dan 30 sesi diberitahukan ke booth. Server tidak menolak foto yang sudah diambil.
+- Mengaktifkan event berbayar memperpanjang masa simpan foto yang sudah masuk.
+- `pnpm auth:cek` untuk menguji login Supabase sungguhan.
+- Dua migrasi baru: jalankan `pnpm db:migrate`.
+
 ## 0.3.0 — Phase 2: database dan backend
 
 - Database: 18 tabel di schema `app`, dengan RLS di semua tabel dan role API yang haknya dibatasi per tabel.

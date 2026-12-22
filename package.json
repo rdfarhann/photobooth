@@ -1,22 +1,22 @@
 {
   "name": "photobooth",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.5.1",
   "type": "module",
   "engines": {
     "node": ">=22.12"
   },
   "scripts": {
-    "dev": "pnpm --filter @photobooth/booth dev",
-    "build": "pnpm --filter @photobooth/booth build && pnpm --filter @photobooth/api build",
-    "preview": "pnpm --filter @photobooth/booth preview",
+    "dev": "pnpm -r --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm --filter \"./apps/*\" build",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
-    "test:e2e": "pnpm --filter @photobooth/booth test:e2e",
+    "test:e2e": "pnpm --filter @photobooth/booth test:e2e && pnpm --filter @photobooth/dashboard test:e2e",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e",
     "dev:api": "pnpm --filter @photobooth/api dev",
+    "auth:cek": "pnpm --filter @photobooth/api auth:cek",
     "db:migrate": "pnpm --filter @photobooth/db migrate"
   },
   "packageManager": "pnpm@10.28.0",

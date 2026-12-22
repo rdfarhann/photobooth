@@ -4,6 +4,7 @@ import { slotToPixels } from '@photobooth/imaging';
 import { useMachine } from '@xstate/react';
 import { useCallback, useRef } from 'react';
 import { fromPromise } from 'xstate';
+import { currentEvent } from '../booth-link/store';
 import { CameraProblem } from '../camera-ui/CameraProblem';
 import { CameraStage } from '../camera-ui/CameraStage';
 import type { CameraState } from '../camera-ui/use-camera';
@@ -18,10 +19,17 @@ const template = strip4;
 const firstSlot = template.slots[0];
 const slotSize = firstSlot && slotToPixels(firstSlot, template.canvas);
 
-const eventText = () => ({
-  'event.name': BRAND,
-  'event.date': new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date()),
-});
+/** Dibaca saat strip disusun, jadi perubahan nama event langsung terpakai. */
+const eventText = () => {
+  const event = currentEvent();
+  return {
+    'event.name': event?.name ?? BRAND,
+    'event.date': new Intl.DateTimeFormat('id-ID', {
+      dateStyle: 'long',
+      ...(event ? { timeZone: event.timezone } : {}),
+    }).format(event ? new Date(event.startsAt) : new Date()),
+  };
+};
 
 const boothMachine = sessionMachine.provide({
   actors: {

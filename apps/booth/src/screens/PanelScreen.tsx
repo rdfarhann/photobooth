@@ -1,0 +1,148 @@
+import { useEffect, useState } from 'react';
+import { freeBytes, refresh, unpair, useBoothLink } from '../booth-link/store';
+import type { CameraState } from '../camera-ui/use-camera';
+
+interface Row {
+  label: string;
+  value: string;
+  good: boolean;
+  /** Yang perlu dilakukan operator bila belum beres. */
+  help: string;
+}
+
+export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave: () => void }) {
+  const { config, online, revoked } = useBoothLink();
+  const [free, setFree] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void freeBytes().then(setFree);
+  }, []);
+  if (!config) return null;
+
+  const { event, limits } = config;
+  const rows: Row[] = [
+    {
+      label: 'Koneksi',
+      value: revoked ? 'Akses dicabut' : online ? 'Terhubung ke server' : 'Server tidak terjangkau',
+      good: online && !revoked,
+      help: revoked
+        ? 'Buat kode baru di dashboard, lalu pilih Ganti event di sini.'
+        : 'Booth tetap bisa dipakai. Periksa Wi-Fi supaya kondisinya terlihat di dashboard.',
+    },
+    {
+      label: 'Kamera',
+      value: camera.stream ? (camera.stream.getVideoTracks()[0]?.label ?? 'Siap') : 'Belum siap',
+      good: camera.stream !== null,
+      help: 'Pasang webcam ke port USB, tutup Zoom atau aplikasi kamera lain, lalu buka Cek perangkat.',
+    },
+    {
+      label: 'Sisa ruang',
+      value:
+        free === null
+          ? 'Tidak diketahui'
+          : `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(free / 1e9)} GB`,
+      good: free === null || free > 1e9,
+      help: 'Kosongkan minimal 1 GB di laptop ini sebelum event dimulai.',
+    },
+    {
+      label: 'Sesi',
+      value:
+        limits.maxSessions === null
+          ? 'Tidak dibatasi'
+          : `${limits.sessionsUsed} dari ${limits.maxSessions} sesi gratis`,
+      good: limits.maxSessions === null || limits.sessionsUsed < limits.maxSessions,
+      help: 'Ajukan paket berbayar di dashboard supaya tamu bisa berfoto lagi.',
+    },
+  ];
+
+  // Tanpa internet booth tetap berjalan, jadi koneksi tidak menahan tombol Mulai.
+  const ready = camera.stream !== null && !revoked && event !== null;
+  const start = () => {
+    onLeave();
+    window.location.hash = '';
+    // Browser boleh menolak; booth tetap terbuka di jendela biasa.
+    void document.documentElement.requestFullscreen().catch(() => undefined);
+  };
+
+  return (
+    <main className="check panel">
+      <header className="check-head">
+        <h1>{ready ? 'Booth siap dipakai' : 'Booth belum siap'}</h1>
+      </header>
+      <section className="ticket">
+        <h2>{event?.name ?? 'Belum ada event'}</h2>
+        <p>{config.booth.name}</p>
+        <ul className="checks">
+          {rows.map((row) => (
+            <li key={row.label}>
+              <span>{row.label}</span>
+              <strong className={row.good ? 'good' : 'bad'}>{row.value}</strong>
+              {!row.good && <p>{row.help}</p>}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <aside className="check-side">
+        <button type="button" className="button big" disabled={!ready} onClick={start}>
+          Mulai booth
+        </button>
+        <p>Panel terkunci dan booth tampil satu layar penuh. Tekan Esc untuk keluar.</p>
+        <button
+          type="button"
+          className="button quiet"
+          disabled={busy || revoked}
+          onClick={() => {
+            setBusy(true);
+            void refresh().finally(() => {
+              setBusy(false);
+            });
+          }}
+        >
+          {busy ? 'Memperbarui…' : 'Perbarui data event'}
+        </button>
+        <a className="button quiet" href="#cek">
+          Cek perangkat
+        </a>
+        <a className="button quiet" href="#hubungkan">
+          Ganti event
+        </a>
+        {confirming ? (
+          <div className="confirm">
+            <p>Booth ini tidak akan terhubung ke event apa pun. Lanjutkan?</p>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                unpair();
+                window.location.hash = '';
+              }}
+            >
+              Ya, putuskan
+            </button>
+            <button
+              type="button"
+              className="button quiet"
+              onClick={() => {
+                setConfirming(false);
+              }}
+            >
+              Batal
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="button quiet"
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            Putuskan booth
+          </button>
+        )}
+      </aside>
+    </main>
+  );
+}

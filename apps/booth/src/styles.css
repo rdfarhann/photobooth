@@ -1,26 +1,8 @@
+@import '@photobooth/ui/brand.css';
+
 /* 1rem = 16 px pada layar acuan 1366×768, lalu mengikuti ukuran layar booth. */
 :root {
-  --enamel: #a9cdbd;
-  --enamel-soft: #d6e8df;
-  --deep: #17352f;
-  --velvet: #a32234;
-  --velvet-dark: #5e0f1b;
-  --milk: #fff3d0;
-  --paper: #fff9e6;
-  --chrome: #dde3e0;
-  --chrome-dark: #7f9a90;
-  --good: #0f665c;
-  --bad: #8f1d2c;
-  --display: 'Bowlby One', system-ui, sans-serif;
   --frame: 0 0 0 0.45rem var(--chrome), 0 0 0 0.6rem var(--chrome-dark);
-  --pleats: repeating-linear-gradient(
-    90deg,
-    #4a0b15 0 0.25rem,
-    #7c1625 1.25rem,
-    #b02a3d 2.4rem,
-    #8e1b2a 3.25rem,
-    #4a0b15 4.25rem
-  );
   font-size: clamp(9px, min(100vw / 85.375, 100dvh / 48), 48px);
   font-family: 'Hanken Grotesk Variable', system-ui, sans-serif;
   line-height: 1.4;
@@ -233,6 +215,76 @@ p {
   flex: 1;
   overflow: hidden;
   border-radius: 1rem;
+}
+
+.sign nav {
+  display: flex;
+  gap: 2rem;
+}
+.event-name {
+  margin-bottom: 0.6rem;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #7c1625;
+}
+
+/* Layar operator di depan tirai */
+.curtained {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 2rem;
+  background: var(--pleats);
+}
+.operator-card {
+  display: grid;
+  gap: 1.3rem;
+  width: min(38rem, 100%);
+  padding: 2.4rem 3rem;
+  background: var(--paper);
+  box-shadow: var(--frame);
+}
+.operator-card .brand {
+  font-size: 2rem;
+}
+.operator-card h1 {
+  font-size: 2.3rem;
+}
+.operator-card .bad:empty {
+  display: none;
+}
+.operator-actions {
+  display: flex;
+  gap: 1rem;
+}
+.field input {
+  width: 100%;
+  min-height: 3.6rem;
+  padding: 0 1rem;
+  border: 2px solid var(--deep);
+  border-radius: 0.8rem;
+  font: inherit;
+  background: #fffdf6;
+  color: var(--deep);
+}
+.field .big-code::placeholder {
+  color: #6d7f78;
+}
+.field .big-code {
+  min-height: 5rem;
+  font: 400 2.6rem var(--display);
+  letter-spacing: 0.08em;
+}
+.panel .ticket {
+  gap: 0.8rem;
+  align-self: start;
+}
+.panel .checks {
+  width: 100%;
+}
+.confirm {
+  display: grid;
+  gap: 1rem;
 }
 
 /* Bilik kamera */

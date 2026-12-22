@@ -1,0 +1,81 @@
+import { expect, test, type Page } from '@playwright/test';
+import { BOOTH, createEvent, expectAccessible, GALLERY, signUp } from './helpers';
+
+const SIZES = [
+  { name: 'laptop', width: 1366, height: 768 },
+  { name: 'ponsel', width: 360, height: 740 },
+];
+const shots = process.env.E2E_SCREENSHOTS;
+
+/** Setiap halaman dibuka di ukuran target, lalu diperiksa axe. */
+async function visit(page: Page, url: string, ready: string, name: string, sizes = SIZES) {
+  await page.goto(url);
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await expect(page.getByRole('heading', { name: ready }).first()).toBeVisible();
+    await expectAccessible(page, `${name}, ${size.name}`);
+    if (shots) await page.screenshot({ path: `${shots}/${name}-${size.name}.png` });
+  }
+}
+
+test('halaman dashboard', async ({ page }) => {
+  await visit(page, '/login', 'Masuk', 'login');
+  await visit(page, '/signup', 'Buat akun', 'signup');
+  await visit(page, '/reset', 'Lupa kata sandi', 'reset');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await signUp(page, 'halaman@contoh.test', 'Usaha Halaman');
+  await visit(page, '/events', 'Belum ada event', 'event-kosong');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/events');
+  await createEvent(page, 'Ulang tahun Perusahaan Nusantara Sejahtera ke-25');
+  await page.getByRole('button', { name: 'Terbitkan event' }).click();
+  await expect(page).toHaveURL(/booths$/);
+  const event = page.url().replace(/\/booths$/, '');
+  await visit(page, '/events', 'Event', 'event-daftar');
+  await visit(page, '/events/new', 'Buat event', 'event-baru');
+  await page.goto('/events/new');
+  await page.getByText('Pengaturan lain').click();
+  await expectAccessible(page, 'pengaturan lain');
+  if (shots) await page.screenshot({ path: `${shots}/event-lain.png`, fullPage: true });
+  await visit(page, event, 'Persiapan event', 'event-ringkasan');
+  await visit(page, `${event}/edit`, 'Ulang tahun', 'event-ubah');
+  await visit(page, `${event}/templates`, 'Template', 'event-template');
+  await visit(page, `${event}/booths`, 'Belum ada booth', 'event-booth');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByLabel('Nama booth').fill('Meja');
+  await page.getByRole('button', { name: 'Buat kode' }).click();
+  await expect(page.locator('.pairing-code')).toBeVisible();
+  await expectAccessible(page, 'kode booth');
+  if (shots) await page.screenshot({ path: `${shots}/kode-booth.png`, fullPage: true });
+  await visit(page, `${event}/sessions`, 'Belum ada sesi', 'event-sesi');
+  await visit(page, `${event}/activate`, 'Paket event', 'event-aktivasi');
+  await visit(page, '/settings', 'Anggota tim', 'pengaturan');
+  await visit(page, '/admin/activations', 'Aktivasi event', 'admin');
+  await visit(page, '/reset/baru', 'Buat kata sandi baru', 'sandi-baru');
+  await visit(page, '/undangan#x', 'Undangan tim', 'undangan');
+  await visit(page, '/tidak-ada', 'Halaman tidak ditemukan', 'tidak-ada');
+});
+
+test('layar booth', async ({ page }) => {
+  const sizes = [
+    { name: 'laptop', width: 1366, height: 768 },
+    { name: 'full-hd', width: 1920, height: 1080 },
+  ];
+  await visit(page, BOOTH, 'Siap bergaya?', 'booth-pembuka', sizes);
+  await visit(page, `${BOOTH}/#hubungkan`, 'Hubungkan booth', 'booth-hubungkan', sizes);
+  await visit(page, `${BOOTH}/#cek`, 'Cek perangkat', 'booth-cek', sizes);
+});
+
+test('galeri tamu', async ({ page }) => {
+  await visit(page, `${GALLERY}/g/contoh`, 'Rara & Dimas', 'galeri-foto');
+  await visit(page, `${GALLERY}/g/contoh/privacy`, 'Privasi foto kamu', 'galeri-privasi');
+  await visit(page, `${GALLERY}/g/token-tebakan`, 'Foto tidak ditemukan', 'galeri-tidak-ada');
+
+  await page.goto(`${GALLERY}/g/contoh/privacy`);
+  await page.getByRole('button', { name: 'Hapus foto saya' }).click();
+  await expectAccessible(page, 'dialog hapus');
+  await page.getByRole('button', { name: 'Ya, hapus' }).click();
+  await expect(page.getByRole('heading', { name: 'Foto dihapus' })).toBeVisible();
+  await page.goto(`${GALLERY}/g/contoh`);
+  await expect(page.getByRole('heading', { name: 'Foto tidak ditemukan' })).toBeVisible();
+});

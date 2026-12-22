@@ -1,0 +1,13 @@
+{
+  "name": "@photobooth/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./brand.css": "./brand.css"
+  },
+  "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "5.3.1",
+    "@fontsource/bowlby-one": "5.3.1"
+  }
+}

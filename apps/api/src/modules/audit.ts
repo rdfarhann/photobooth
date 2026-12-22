@@ -1,11 +1,11 @@
 import { schema, type Transaction } from '@photobooth/db';
 import { v7 as uuidv7 } from 'uuid';
-import type { Identity } from '../http/identity';
+import type { Actor } from '../http/identity';
 
 export async function audit(
   tx: Transaction,
   orgId: string,
-  actor: Identity | { type: 'guest' },
+  actor: Actor,
   action: string,
   targetId: string,
 ): Promise<void> {

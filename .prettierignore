@@ -2,3 +2,4 @@ dist
 pnpm-lock.yaml
 test-results
 playwright-report
+dist-e2e

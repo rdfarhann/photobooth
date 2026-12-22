@@ -5,6 +5,8 @@ playwright-report/
 .env
 .env.*
 !.env.example
+!.env.e2e
+dist-e2e/
 *.log
 .DS_Store
 .data/

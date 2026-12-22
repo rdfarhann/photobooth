@@ -1,6 +1,7 @@
 import { capturePhoto, measureFps } from '@photobooth/camera';
 import { strip4 } from '@photobooth/contracts';
 import { useRef, useState } from 'react';
+import { useBoothLink } from '../booth-link/store';
 import { CameraProblem } from '../camera-ui/CameraProblem';
 import { CameraStage } from '../camera-ui/CameraStage';
 import type { CameraState } from '../camera-ui/use-camera';
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export function CheckScreen({ camera, countdown, onCountdown }: Props) {
+  const linked = useBoothLink().config !== null;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -80,8 +82,8 @@ export function CheckScreen({ camera, countdown, onCountdown }: Props) {
     <main className="check">
       <header className="check-head">
         <h1>Cek perangkat</h1>
-        <a className="button quiet" href="#">
-          Kembali ke booth
+        <a className="button quiet" href={linked ? '#panel' : '#'}>
+          {linked ? 'Kembali ke panel' : 'Kembali ke booth'}
         </a>
       </header>
       <CameraStage stream={camera.stream} videoRef={videoRef}>

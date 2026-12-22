@@ -1,0 +1,728 @@
+@import '@photobooth/ui/brand.css';
+
+:root {
+  font: 400 1rem/1.5 var(--body);
+  background: var(--enamel);
+  color: var(--deep);
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p,
+ol,
+ul,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+fieldset {
+  min-width: 0;
+  border: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1,
+h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  line-height: 1.12;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font-size: clamp(1.7rem, 4vw, 2.4rem);
+}
+h2 {
+  font-size: 1.4rem;
+}
+h3 {
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+a {
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 0.2em;
+}
+:focus-visible {
+  outline: 3px solid var(--deep);
+  outline-offset: 3px;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 2;
+  padding: 0.6rem 1rem;
+  background: var(--deep);
+  color: var(--milk);
+}
+.skip:focus {
+  top: 0.6rem;
+}
+
+/* Papan nama di atas halaman, sama seperti di booth. */
+.sign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 2rem;
+  padding: 0.9rem clamp(1rem, 4vw, 2.5rem);
+  background: var(--milk);
+  border-bottom: 5px solid var(--chrome);
+  box-shadow: 0 2px 0 var(--chrome-dark);
+}
+.brand {
+  font: 400 1.7rem/1 var(--display);
+  color: var(--velvet);
+  text-decoration: none;
+}
+.sign nav {
+  display: flex;
+  gap: 0.3rem;
+  flex: 1;
+}
+.sign nav a {
+  display: grid;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border-radius: 2rem;
+  text-decoration: none;
+}
+.sign nav a:hover {
+  background: rgb(23 53 47 / 0.1);
+}
+.sign nav a.active {
+  background: var(--deep);
+  color: var(--milk);
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+.account select {
+  width: auto;
+  max-width: 14rem;
+}
+.account-name {
+  overflow: hidden;
+  max-width: 14rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 2rem clamp(1rem, 4vw, 2.5rem) 5rem;
+  outline: none;
+}
+.page-head,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+}
+.page-head,
+.row.between {
+  justify-content: space-between;
+}
+.row.end {
+  justify-content: flex-end;
+}
+.row.bottom {
+  align-items: flex-start;
+}
+.row.bottom > .field {
+  flex: 1 1 14rem;
+}
+/* Sejajar dengan isian, bukan dengan labelnya. */
+.row.bottom > .button {
+  margin-top: 1.9rem;
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.2rem;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: 1.2rem;
+}
+.paper {
+  padding: clamp(1.2rem, 3vw, 2rem);
+  border-radius: 4px;
+  background: var(--paper);
+}
+.form {
+  max-width: 46rem;
+}
+.loading {
+  padding: 3rem 1rem;
+  text-align: center;
+}
+
+/* Tombol mesin: menonjol, lalu turun saat ditekan. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.9rem;
+  padding: 0.4rem 1.4rem;
+  border: 0;
+  border-radius: 2rem;
+  font: 800 1rem/1.2 var(--body);
+  text-decoration: none;
+  background: var(--velvet);
+  color: var(--milk);
+  box-shadow: 0 4px 0 var(--velvet-dark);
+  cursor: pointer;
+}
+.button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.button:active:not(:disabled) {
+  translate: 0 3px;
+  box-shadow: 0 1px 0 var(--velvet-dark);
+}
+.button.dark {
+  background: var(--deep);
+  box-shadow: 0 4px 0 #08201b;
+}
+.button.quiet {
+  background: transparent;
+  color: inherit;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.button.quiet:hover:not(:disabled) {
+  background: rgb(23 53 47 / 0.08);
+}
+.button:disabled {
+  background: var(--chrome);
+  color: #4c625b;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.button.wide {
+  width: 100%;
+}
+.link {
+  min-height: 2.75rem;
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  font: 700 1rem/1.5 var(--body);
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  min-width: 0;
+}
+.field label,
+legend {
+  font-weight: 800;
+}
+.hint {
+  font-size: 0.94rem;
+}
+input:not([type='checkbox'], [type='radio']),
+select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.9rem;
+  padding: 0 0.8rem;
+  border: 2px solid var(--deep);
+  border-radius: 8px;
+  font: 500 1rem var(--body);
+  background: #fffdf6;
+  color: var(--deep);
+}
+.search {
+  max-width: 24rem;
+}
+.code-input:not([type='checkbox']) {
+  max-width: 12rem;
+  font: 400 1.6rem var(--display);
+  letter-spacing: 0.15em;
+}
+.check {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+}
+.check input,
+.template input {
+  width: 1.35rem;
+  height: 1.35rem;
+  accent-color: var(--velvet);
+}
+.notice {
+  display: grid;
+  gap: 0.8rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 8px;
+  background: var(--enamel-soft);
+}
+.notice.bad {
+  background: #f8d9d6;
+  color: #6d1120;
+}
+.notice .row input {
+  flex: 1 1 16rem;
+  width: auto;
+}
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+  padding: 1.5rem 0;
+}
+.mark {
+  display: inline-block;
+  padding: 0.1rem 0.7rem;
+  border-radius: 1rem;
+  font-size: 0.94rem;
+  font-weight: 700;
+  background: var(--enamel-soft);
+}
+.mark.ready {
+  background: var(--deep);
+  color: var(--milk);
+}
+.mark.live {
+  background: var(--good);
+  color: #fff;
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+/* Tiket event: sobekan tanggal, garis perforasi, dan lekukan di atas serta bawahnya. */
+.event-ticket {
+  --stub: 7rem;
+  display: grid;
+  grid-template-columns: var(--stub) minmax(0, 1fr);
+  background: var(--paper);
+  mask:
+    radial-gradient(circle 0.6rem at var(--stub) 0, #0000 97%, #000) 0 0 / 100% 51% no-repeat,
+    radial-gradient(circle 0.6rem at var(--stub) 100%, #0000 97%, #000) 0 100% / 100% 51% no-repeat;
+}
+.stub {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 0.8rem 0.4rem;
+  background: var(--velvet);
+  color: var(--milk);
+  text-align: center;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+.stub strong {
+  font: 400 2.7rem/1 var(--display);
+}
+.event-ticket-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.2rem 1.5rem;
+  border-left: 3px dotted var(--chrome-dark);
+}
+.event-ticket-body > div:first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.event-ticket h1,
+.event-ticket h3 {
+  margin-bottom: 0.35rem;
+}
+.event-ticket h3 {
+  font: 400 1.4rem/1.12 var(--display);
+  overflow-wrap: anywhere;
+}
+.event-ticket h3 a {
+  font-weight: 400;
+  text-decoration: none;
+}
+.event-ticket h3 a:hover {
+  text-decoration: underline;
+}
+.tabs {
+  display: flex;
+  gap: 0.3rem;
+  overflow-x: auto;
+  padding: 4px;
+  margin: -4px;
+}
+.tabs a {
+  display: grid;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border-radius: 2rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tabs a:hover {
+  background: var(--enamel-soft);
+}
+.tabs a.active {
+  background: var(--deep);
+  color: var(--milk);
+}
+
+.more summary {
+  min-height: 2.75rem;
+  padding: 0.6rem 0;
+  font-weight: 800;
+  cursor: pointer;
+}
+.more[open] summary {
+  margin-bottom: 0.6rem;
+}
+/* Tombol simpan selalu terlihat walau daftar templatenya panjang. */
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.9rem 0 1.1rem;
+  border-top: 2px solid rgb(23 53 47 / 0.18);
+  background: var(--paper);
+  font-weight: 700;
+}
+.toast {
+  position: fixed;
+  inset: auto 1rem 1.2rem;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.toast p {
+  padding: 0.8rem 1.4rem;
+  border-radius: 2rem;
+  font-weight: 700;
+  background: var(--deep);
+  color: var(--milk);
+  box-shadow: 0 0 0 4px var(--chrome);
+}
+
+/* Persiapan: lampu bilik menyala satu per satu. */
+.steps {
+  counter-reset: step;
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 1.4rem;
+}
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr);
+  gap: 1.2rem;
+}
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  height: 3.2rem;
+  border-radius: 12px;
+  font: 400 1.5rem var(--display);
+  background: #c9c8ac;
+  color: #34463c;
+  box-shadow: 0 0 0 4px var(--chrome-dark);
+}
+.steps li[data-current='true']::before {
+  background: var(--milk);
+  color: var(--velvet);
+  box-shadow:
+    0 0 0 4px var(--chrome-dark),
+    0 0 1.6rem 0.4rem rgb(255 214 110 / 0.85);
+}
+.steps li[data-done='true']::before {
+  content: '✓';
+  background: var(--good);
+  color: #fff;
+}
+.steps li > div {
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+}
+
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 1rem;
+}
+.template-grid.small {
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+}
+.template-grid legend {
+  padding: 0;
+  margin-bottom: 0.9rem;
+}
+.template {
+  position: relative;
+  display: grid;
+  grid-template-rows: 15rem auto;
+  gap: 0.8rem;
+  justify-items: center;
+  align-items: center;
+  padding: 3rem 0.8rem 0.9rem;
+  border-radius: 8px;
+  background: var(--enamel-soft);
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+.small .template {
+  grid-template-rows: 8rem auto;
+  padding-top: 2.6rem;
+}
+.template:has(input:checked) {
+  background: var(--deep);
+  color: var(--milk);
+}
+.template:has(input:focus-visible) {
+  outline: 3px solid var(--velvet);
+  outline-offset: 3px;
+}
+.template:has(input:disabled) {
+  cursor: default;
+}
+.template input {
+  position: absolute;
+  top: 0.7rem;
+  left: 0.7rem;
+  z-index: 1;
+  margin: 0;
+}
+.template .order {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.7rem;
+  font: 400 1.3rem var(--display);
+}
+.strip-preview {
+  max-width: 100%;
+  max-height: 100%;
+  height: 100%;
+  filter: drop-shadow(0 4px 7px rgb(0 0 0 / 0.3));
+}
+
+.pairing {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1.8rem 1rem;
+  border-radius: 12px;
+  background: var(--deep);
+  color: var(--milk);
+}
+.pairing-code {
+  padding: 0.5rem 1.5rem;
+  border-radius: 12px;
+  font: 400 clamp(1.7rem, 8vw, 3.6rem) / 1.2 var(--display);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  background: var(--milk);
+  color: var(--velvet);
+  box-shadow:
+    0 0 0 5px var(--chrome),
+    0 0 3rem 0.4rem rgb(255 243 208 / 0.5);
+}
+.pairing .button.main {
+  box-shadow: 0 4px 0 #30060d;
+}
+.pairing-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 1.5rem 2.5rem;
+  max-width: 46rem;
+}
+.pairing-ways > div {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 0.6rem;
+}
+.booth-row,
+.people li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1.5rem;
+  padding: 1rem 0;
+  border-top: 2px solid rgb(23 53 47 / 0.18);
+}
+.booths > :first-child {
+  border-top-color: transparent;
+}
+.booth-row > div:first-child,
+.people li > :first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.people select {
+  width: auto;
+}
+.health {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.6rem;
+}
+.health dt {
+  font-size: 0.94rem;
+}
+.health dd {
+  font-weight: 800;
+}
+.health [data-bad='true'] dd {
+  color: var(--bad);
+}
+.table {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 0.7rem 1rem 0.7rem 0;
+  border-bottom: 2px solid rgb(23 53 47 / 0.18);
+  white-space: nowrap;
+}
+tbody th {
+  font-weight: 700;
+}
+.qr {
+  width: 13rem;
+  height: 13rem;
+  padding: 0.6rem;
+  background: #fff;
+}
+code {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.dialog {
+  width: min(38rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.7rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--paper);
+  color: inherit;
+  box-shadow:
+    0 0 0 5px var(--chrome),
+    0 0 0 7px var(--chrome-dark);
+}
+.dialog[open] {
+  display: grid;
+  gap: 1.1rem;
+}
+.dialog::backdrop {
+  background: rgb(12 28 25 / 0.7);
+}
+
+/* Halaman akun: kartu di depan tirai bilik. */
+.auth {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.6rem;
+  min-height: 100dvh;
+  padding: 2rem 1rem;
+  background: var(--pleats);
+}
+.auth .brand {
+  padding: 0.6rem 1.4rem 0.75rem;
+  border-radius: 8px;
+  font-size: 2.2rem;
+  background: var(--milk);
+  box-shadow:
+    0 0 0 5px var(--chrome),
+    0 0 3.5rem 0.5rem rgb(255 243 208 / 0.55);
+}
+.auth-card {
+  display: grid;
+  gap: 1.3rem;
+  width: min(27rem, 100%);
+}
+.auth-card h1 {
+  font-size: 1.7rem;
+}
+.test-accounts {
+  display: grid;
+  gap: 0.7rem;
+  padding-top: 1.1rem;
+  border-top: 2px dashed var(--chrome-dark);
+}
+@media (max-width: 34rem) {
+  .sign nav {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .account {
+    margin-left: auto;
+  }
+  .account-name {
+    max-width: 8rem;
+  }
+  .event-ticket {
+    --stub: 5rem;
+  }
+  .stub strong {
+    font-size: 2rem;
+  }
+  .event-ticket-body {
+    padding: 1rem;
+  }
+  .row.bottom > .button {
+    margin-top: 0;
+  }
+}

@@ -1,4 +1,4 @@
-import type { Canvas, Slot, TemplateText } from '@photobooth/contracts';
+import type { Canvas, Heartbeat, Slot, TemplateText } from '@photobooth/contracts';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -58,6 +58,8 @@ export const orgMembers = app.table(
     orgId: orgId(),
     /** Sama dengan ID pengguna di Supabase Auth. */
     userId: uuid('user_id').notNull(),
+    /** Salinan untuk daftar anggota; sumber aslinya Supabase Auth. */
+    email: text('email').notNull().default(''),
     role: text('role', { enum: ['owner', 'admin', 'staff'] }).notNull(),
     createdAt: createdAt(),
   },
@@ -65,6 +67,26 @@ export const orgMembers = app.table(
     primaryKey({ columns: [t.orgId, t.userId] }),
     index().on(t.userId),
     check('org_members_role', sql`${t.role} in ('owner', 'admin', 'staff')`),
+    tenantPolicy(t.orgId),
+  ],
+);
+
+export const invitations = app.table(
+  'invitations',
+  {
+    id: uuid('id').primaryKey(),
+    orgId: orgId(),
+    email: text('email').notNull(),
+    role: text('role', { enum: ['admin', 'staff'] }).notNull(),
+    tokenHash: bytea('token_hash').notNull().unique(),
+    invitedBy: uuid('invited_by').notNull(),
+    expiresAt: time('expires_at').notNull(),
+    acceptedAt: time('accepted_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.orgId, t.createdAt),
+    check('invitations_role', sql`${t.role} in ('admin', 'staff')`),
     tenantPolicy(t.orgId),
   ],
 );
@@ -122,8 +144,9 @@ export const booths = app.table(
     currentEventId: uuid('current_event_id'),
     name: text('name').notNull(),
     deviceTokenHash: bytea('device_token_hash').unique(),
+    deviceTokenExpiresAt: time('device_token_expires_at'),
     lastSeenAt: time('last_seen_at'),
-    health: jsonb('health').$type<Record<string, unknown>>(),
+    health: jsonb('health').$type<Heartbeat>(),
     revokedAt: time('revoked_at'),
     createdAt: createdAt(),
   },

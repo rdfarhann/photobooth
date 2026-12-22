@@ -1,11 +1,21 @@
-import { OpenAPIHono, z, type RouteConfig } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { errorSchema } from '@photobooth/contracts';
 import type { Database } from '@photobooth/db';
 import { ApiError } from './errors';
-import type { Identity } from './identity';
+import type { Booth, Identity, Operator, User } from './identity';
+import type { RateLimit } from './rate-limit';
 
 export interface AppEnv {
-  Variables: { db: Database; identity: Identity | null; requestId: string };
+  Variables: {
+    db: Database;
+    identity: Identity | null;
+    requestId: string;
+    pairingLimit: RateLimit;
+    // Diisi penjaga di access.ts.
+    user: User;
+    operator: Operator;
+    booth: Booth;
+  };
 }
 
 export const createRouter = () =>
@@ -40,6 +50,7 @@ const descriptions = {
   404: 'Tidak ditemukan, atau milik organisasi lain',
   409: 'Bertabrakan dengan keadaan sekarang',
   422: 'Data tidak valid',
+  429: 'Terlalu banyak percobaan',
 } as const;
 
 type ErrorStatus = keyof typeof descriptions;
@@ -49,8 +60,5 @@ export const errors = <S extends ErrorStatus>(...statuses: S[]) =>
     S,
     ReturnType<typeof json<typeof errorSchema>>
   >;
-
-export const operatorAuth = [{ operator: [] }] satisfies RouteConfig['security'];
-export const boothAuth = [{ booth: [] }] satisfies RouteConfig['security'];
 
 export const idParam = z.object({ id: z.uuid() });

@@ -1,0 +1,27 @@
+/* Warna dan huruf sawostudio, dipakai booth, dashboard, dan galeri. */
+@import '@fontsource/bowlby-one/index.css';
+@import '@fontsource-variable/hanken-grotesk/index.css';
+
+:root {
+  --enamel: #a9cdbd;
+  --enamel-soft: #d6e8df;
+  --deep: #17352f;
+  --velvet: #a32234;
+  --velvet-dark: #5e0f1b;
+  --milk: #fff3d0;
+  --paper: #fff9e6;
+  --chrome: #dde3e0;
+  --chrome-dark: #7f9a90;
+  --good: #0f665c;
+  --bad: #8f1d2c;
+  --display: 'Bowlby One', system-ui, sans-serif;
+  --body: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --pleats: repeating-linear-gradient(
+    90deg,
+    #4a0b15 0 0.25rem,
+    #7c1625 1.25rem,
+    #b02a3d 2.4rem,
+    #8e1b2a 3.25rem,
+    #4a0b15 4.25rem
+  );
+}

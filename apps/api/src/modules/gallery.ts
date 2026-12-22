@@ -23,9 +23,11 @@ import {
   sql,
 } from '@photobooth/db';
 import { notFound } from '../http/errors';
-import { requireOperator, type Identity } from '../http/identity';
+import { operators } from '../http/access';
+import { sha256 } from '../http/crypto';
+import type { Actor } from '../http/identity';
 import { decodeCursor, pageQuery, toPage } from '../http/paging';
-import { body, createRouter, errors, idParam, ok, operatorAuth } from '../http/router';
+import { body, createRouter, errors, idParam, ok } from '../http/router';
 import { audit } from './audit';
 import { presentEvent } from './events';
 
@@ -34,8 +36,8 @@ const { deletionRequests, events, photos, photoSessions, qrAccess } = schema;
 const tokenParam = z.object({ token: z.string().min(1).max(200) });
 
 async function findGuest(db: Database, token: string) {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  const found = await withoutOrg(db, (tx) => resolveQr(tx, new Uint8Array(hash)));
+  const hash = await sha256(token);
+  const found = await withoutOrg(db, (tx) => resolveQr(tx, hash));
   // Pesan yang sama untuk token salah, dicabut, dan kedaluwarsa.
   if (!found) throw notFound('Foto');
   return found;
@@ -46,7 +48,7 @@ async function requestDeletion(
   tx: Transaction,
   orgId: string,
   sessionId: string,
-  actor: Identity | { type: 'guest' },
+  actor: Actor,
   reason?: string,
 ) {
   const [session] = await tx
@@ -71,7 +73,7 @@ export const galleryRoutes = createRouter()
   .openapi(
     createRoute({
       tags: ['Galeri'],
-      security: operatorAuth,
+      ...operators('owner', 'admin', 'staff'),
       method: 'get',
       path: '/v1/events/{id}/sessions',
       summary: 'Sesi dalam satu event, terbaru lebih dulu',
@@ -79,7 +81,7 @@ export const galleryRoutes = createRouter()
       responses: { 200: ok(page(sessionSchema)), ...errors(401, 403, 404, 422) },
     }),
     async (c) => {
-      const { orgId } = requireOperator(c.var.identity, 'owner', 'admin', 'staff');
+      const { orgId } = c.var.operator;
       const { id } = c.req.valid('param');
       const { cursor, limit } = c.req.valid('query');
       const after = decodeCursor(cursor);
@@ -130,7 +132,7 @@ export const galleryRoutes = createRouter()
   .openapi(
     createRoute({
       tags: ['Galeri'],
-      security: operatorAuth,
+      ...operators('owner', 'admin'),
       method: 'delete',
       path: '/v1/sessions/{id}',
       summary: 'Hapus sesi. Tautan QR langsung mati',
@@ -138,7 +140,7 @@ export const galleryRoutes = createRouter()
       responses: { 202: ok(acceptedSchema, 'Dijadwalkan'), ...errors(401, 403, 404, 422) },
     }),
     async (c) => {
-      const operator = requireOperator(c.var.identity, 'owner', 'admin');
+      const operator = c.var.operator;
       const { id } = c.req.valid('param');
       await withOrg(c.var.db, operator.orgId, (tx) =>
         requestDeletion(tx, operator.orgId, id, operator),

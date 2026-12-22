@@ -15,6 +15,4 @@ Status: diterima, 22 Desember 2026
 | PGlite untuk laptop dan tes, postgres.js untuk produksi                  | Tidak perlu Docker. Tes yang sama juga berjalan di Postgres sungguhan                                                |
 | Worker menolak semua login sampai Phase 3                                | Tidak ada jalan pintas masuk yang bisa terbawa ke produksi                                                           |
 
-## Belum diputuskan
-
-Batas paket gratis (1 event per bulan, 30 sesi, simpan 7 hari) belum diterapkan. Menolak sesi di server bisa menghilangkan foto tamu, jadi batasnya lebih tepat diperiksa saat event diterbitkan dan di booth.
+Batas paket gratis dan login diputuskan di [ADR 0003](0003-login-dan-pairing.md).

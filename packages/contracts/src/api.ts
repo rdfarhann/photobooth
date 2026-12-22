@@ -105,6 +105,17 @@ export const activationSchema = z
   .object({ eventId: id, tier: z.literal('paid'), paymentReference: z.string() })
   .meta({ id: 'Activation' });
 
+export const pendingActivationSchema = z
+  .object({
+    eventId: id,
+    eventName: z.string(),
+    organizationName: z.string(),
+    startsAt: time,
+    requestedAt: time,
+    requestedBy: z.string(),
+  })
+  .meta({ id: 'PendingActivation' });
+
 // ---- Template
 export const createTemplateSchema = z
   .strictObject({
@@ -127,7 +138,15 @@ export const savedTemplateSchema = z
 // ---- Booth
 export const boothConfigSchema = z
   .object({ booth: z.object({ id, name: z.string() }), event: z.union([eventSchema, z.null()]) })
-  .extend({ templates: z.array(savedTemplateSchema) })
+  .extend({
+    templates: z.array(savedTemplateSchema),
+    limits: z.object({
+      /** Null berarti tanpa batas. Booth berhenti menerima tamu baru saat batas tercapai. */
+      maxSessions: z.number().int().nullable(),
+      sessionsUsed: z.number().int(),
+      watermark: z.boolean(),
+    }),
+  })
   .meta({ id: 'BoothConfig' });
 
 export const heartbeatSchema = z
@@ -138,6 +157,7 @@ export const heartbeatSchema = z
     freeBytes: z.number().int().min(0).nullable(),
   })
   .meta({ id: 'Heartbeat' });
+export type Heartbeat = z.infer<typeof heartbeatSchema>;
 
 const photoFile = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -219,3 +239,117 @@ export const acceptedSchema = z.object({ status: z.literal('deleting') }).meta({
 
 export const page = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), nextCursor: z.string().nullable() });
+
+// ---- Paket gratis
+/** Dicek sebelum tamu mulai berfoto. Server tidak pernah menolak foto yang sudah diambil. */
+export const FREE_PLAN = { eventsPerMonth: 1, sessionsPerEvent: 30, retentionDays: 7 } as const;
+
+// ---- Akun dan organisasi
+export const roleSchema = z.enum(['owner', 'admin', 'staff']);
+const organizationName = z.string().trim().min(1).max(80);
+
+export const organizationSchema = z
+  .object({ id, name: z.string(), role: roleSchema })
+  .meta({ id: 'Organization' });
+
+export const createOrganizationSchema = z
+  .strictObject({ name: organizationName })
+  .meta({ id: 'CreateOrganization' });
+
+export const meSchema = z
+  .object({
+    user: z.object({
+      id,
+      email: z.string(),
+      twoFactor: z.boolean(),
+      platformAdmin: z.boolean(),
+    }),
+    /** Organisasi yang dipakai permintaan ini, dipilih lewat header X-Org-Id. */
+    current: z.union([organizationSchema, z.null()]),
+    organizations: z.array(organizationSchema),
+  })
+  .meta({ id: 'Me' });
+
+export const memberSchema = z
+  .object({ userId: id, email: z.string(), role: roleSchema, joinedAt: time })
+  .meta({ id: 'Member' });
+
+export const changeRoleSchema = z.strictObject({ role: roleSchema }).meta({ id: 'ChangeRole' });
+
+export const createInvitationSchema = z
+  .strictObject({ email: z.email().max(254), role: z.enum(['admin', 'staff']) })
+  .meta({ id: 'CreateInvitation' });
+
+export const invitationSchema = z
+  .object({ id, email: z.string(), role: z.enum(['admin', 'staff']), expiresAt: time })
+  .meta({ id: 'Invitation' });
+
+export const createdInvitationSchema = z
+  .object({ ...invitationSchema.shape, token: z.string() })
+  .meta({ id: 'CreatedInvitation' });
+
+export const acceptInvitationSchema = z
+  .strictObject({ token: z.string().min(1).max(200) })
+  .meta({ id: 'AcceptInvitation' });
+
+// ---- Pairing
+/** Tanpa 0, O, 1, dan I, supaya tidak salah baca saat diketik di booth. */
+export const PAIRING_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+const boothName = z.string().trim().min(1).max(60);
+
+export const createPairingCodeSchema = z
+  .strictObject({ boothName })
+  .meta({ id: 'CreatePairingCode' });
+
+export const pairingCodeSchema = z
+  .object({ code: z.string(), expiresAt: time })
+  .meta({ id: 'PairingCode' });
+
+export const pairBoothSchema = z
+  .strictObject({
+    /** Huruf kecil, spasi, dan tanda hubung diterima. */
+    code: z
+      .string()
+      .max(40)
+      .transform((code) => code.toUpperCase().replace(/[\s-]/g, '')),
+  })
+  .meta({ id: 'PairBooth' });
+
+export const pairedBoothSchema = z
+  .object({ boothId: id, token: z.string(), tokenExpiresAt: time })
+  .meta({ id: 'PairedBooth' });
+
+export const boothSchema = z
+  .object({
+    id,
+    name: z.string(),
+    status: z.enum(['connected', 'moved', 'revoked']),
+    lastSeenAt: time.nullable(),
+    health: z.union([heartbeatSchema, z.null()]),
+  })
+  .meta({ id: 'Booth' });
+
+// ---- Tipe untuk aplikasi
+export type Event = z.output<typeof eventSchema>;
+export type CreateEvent = z.input<typeof createEventSchema>;
+export type UpdateEvent = z.input<typeof updateEventSchema>;
+export type CreateTemplate = z.input<typeof createTemplateSchema>;
+export type SavedTemplate = z.output<typeof savedTemplateSchema>;
+export type Session = z.output<typeof sessionSchema>;
+export type PendingActivation = z.output<typeof pendingActivationSchema>;
+export type Role = z.output<typeof roleSchema>;
+export type Organization = z.output<typeof organizationSchema>;
+export type Me = z.output<typeof meSchema>;
+export type Member = z.output<typeof memberSchema>;
+export type Invitation = z.output<typeof invitationSchema>;
+export type CreatedInvitation = z.output<typeof createdInvitationSchema>;
+export type PairingCode = z.output<typeof pairingCodeSchema>;
+export type PairedBooth = z.output<typeof pairedBoothSchema>;
+export type Booth = z.output<typeof boothSchema>;
+export type BoothConfig = z.output<typeof boothConfigSchema>;
+export type GuestSession = z.output<typeof guestSessionSchema>;
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}

@@ -1,11 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { schema } from '@photobooth/db';
+import { eq, schema } from '@photobooth/db';
 import { openTestDatabase, seedTenant, type Tenant } from '@photobooth/db/testing';
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
+import { generateKeyPair, SignJWT } from 'jose';
 import { expect } from 'vitest';
 import { createApp } from '../src/app';
-import type { Identity } from '../src/http/identity';
+import { createAuthenticator } from '../src/auth/authenticator';
+import { createSupabaseVerifier } from '../src/auth/supabase-jwt';
+
+export const PROJECT = 'https://proyek-uji.supabase.co';
 
 export type Json = Record<string, unknown> & { [key: string]: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Operation {
@@ -24,26 +28,59 @@ export async function startApi() {
   const adminId = randomUUID();
   await db.insert(schema.platformAdmins).values({ userId: adminId });
 
-  const operator = (t: Tenant, role: 'owner' | 'admin' | 'staff'): Identity => ({
-    type: 'operator',
-    userId: t.userId,
-    orgId: t.orgId,
-    role,
-  });
-  const identities: Record<string, Identity> = {
-    ownerA: operator(a, 'owner'),
-    staffA: operator(a, 'staff'),
-    ownerB: operator(b, 'owner'),
-    boothA: { type: 'booth', boothId: a.boothId, orgId: a.orgId },
-    boothB: { type: 'booth', boothId: b.boothId, orgId: b.orgId },
-    platformAdmin: { type: 'platform_admin', userId: adminId },
-    fakeAdmin: { type: 'platform_admin', userId: a.userId },
+  // Token ditandatangani dan diperiksa sungguhan; hanya kunci publiknya yang tidak lewat internet.
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const signJwt = (claims: Json, key = privateKey) =>
+    new SignJWT({ role: 'authenticated', aal: 'aal1', ...claims })
+      .setProtectedHeader({ alg: 'ES256' })
+      .setIssuer((claims.iss as string | undefined) ?? `${PROJECT}/auth/v1`)
+      .setAudience((claims.aud as string | undefined) ?? 'authenticated')
+      .setExpirationTime((claims.exp as number | undefined) ?? '1h')
+      .sign(key);
+
+  /** Menambah akun; bila diberi organisasi, langsung menjadi anggota dengan peran itu. */
+  async function addUser(
+    email: string,
+    orgId?: string,
+    role: 'owner' | 'admin' | 'staff' = 'staff',
+  ) {
+    const userId = randomUUID();
+    if (orgId) await db.insert(schema.orgMembers).values({ orgId, userId, email, role });
+    return { userId, email, token: await signJwt({ sub: userId, email }) };
+  }
+  async function boothToken(t: Tenant) {
+    const token = `booth_${randomUUID()}`;
+    await db
+      .update(schema.booths)
+      .set({
+        deviceTokenHash: new Uint8Array(createHash('sha256').update(token).digest()),
+        deviceTokenExpiresAt: new Date(Date.now() + 86_400_000),
+      })
+      .where(eq(schema.booths.id, t.boothId));
+    return token;
+  }
+
+  const tokens: Record<string, string> = {
+    ownerA: await signJwt({ sub: a.userId, email: 'a@contoh.test' }),
+    adminA: (await addUser('admin-a@contoh.test', a.orgId, 'admin')).token,
+    staffA: (await addUser('staff-a@contoh.test', a.orgId, 'staff')).token,
+    ownerB: await signJwt({ sub: b.userId, email: 'b@contoh.test' }),
+    newcomer: (await addUser('baru@contoh.test')).token,
+    boothA: await boothToken(a),
+    boothB: await boothToken(b),
+    platformAdmin: await signJwt({ sub: adminId, email: 'admin@contoh.test', aal: 'aal2' }),
+    adminWithout2fa: await signJwt({ sub: adminId, email: 'admin@contoh.test' }),
+    fakeAdmin: await signJwt({ sub: a.userId, email: 'a@contoh.test', aal: 'aal2' }),
   };
   const reported: unknown[] = [];
+  let pairingAllowed = true;
   const app = createApp({
     db,
-    authenticate: (request) =>
-      Promise.resolve(identities[request.headers.get('Authorization') ?? ''] ?? null),
+    authenticate: createAuthenticator(
+      db,
+      createSupabaseVerifier(PROJECT, () => Promise.resolve(publicKey)),
+    ),
+    pairingLimit: () => Promise.resolve(pairingAllowed),
     report: (error) => reported.push(error),
   });
 
@@ -72,11 +109,19 @@ export async function startApi() {
     }
   }
 
-  async function call(as: string | null, method: string, path: string, body?: unknown) {
+  /** `as` adalah nama dari daftar di atas, atau token apa pun. */
+  async function call(
+    as: string | null,
+    method: string,
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) {
     const response = await app.request(path, {
       method,
       headers: {
-        ...(as ? { Authorization: as } : {}),
+        ...(as ? { Authorization: `Bearer ${tokens[as] ?? as}` } : {}),
+        ...headers,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -87,7 +132,23 @@ export async function startApi() {
     return { status: response.status, json, headers: response.headers };
   }
 
-  return { app, db, close, a, b, call, contract, covered, reported };
+  return {
+    app,
+    db,
+    close,
+    a,
+    b,
+    call,
+    contract,
+    covered,
+    reported,
+    tokens,
+    signJwt,
+    addUser,
+    allowPairing: (allowed: boolean) => {
+      pairingAllowed = allowed;
+    },
+  };
 }
 export type Api = Awaited<ReturnType<typeof startApi>>;
 

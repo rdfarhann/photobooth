@@ -1,36 +1,36 @@
-import { forbidden, unauthorized } from './errors';
+import type { Membership, Role } from '@photobooth/db';
 
-export type Role = 'owner' | 'admin' | 'staff';
+export interface User {
+  type: 'user';
+  userId: string;
+  email: string;
+  /** Sesi ini sudah melewati verifikasi dua langkah. */
+  twoFactor: boolean;
+  /** Akun memasang verifikasi dua langkah, tetapi sesi ini baru memakai kata sandi. */
+  twoFactorPending: boolean;
+  memberships: Membership[];
+  /** Organisasi yang dipilih. Null bila belum punya, atau punya lebih dari satu dan belum memilih. */
+  current: Membership | null;
+}
+export interface Booth {
+  type: 'booth';
+  boothId: string;
+  orgId: string;
+}
+export interface Operator {
+  type: 'operator';
+  userId: string;
+  orgId: string;
+  role: Role;
+}
+export type Identity = User | Booth;
+/** Pelaku yang dicatat di audit log. */
+export type Actor = Operator | Booth | { type: 'guest' };
 
-export type Identity =
-  | { type: 'operator'; userId: string; orgId: string; role: Role }
-  | { type: 'booth'; boothId: string; orgId: string }
-  | { type: 'platform_admin'; userId: string };
-
-/**
- * Mengubah permintaan menjadi identitas, atau null bila tidak dikenal. Diisi dari luar supaya
- * API tidak pernah punya jalan pintas masuk: versi produksinya dibuat di fase 3.
- */
+/** Mengubah permintaan menjadi identitas, atau null bila tidak dikenal. */
 export type Authenticate = (request: Request) => Promise<Identity | null>;
 
-type Operator = Extract<Identity, { type: 'operator' }>;
-type Booth = Extract<Identity, { type: 'booth' }>;
-type PlatformAdmin = Extract<Identity, { type: 'platform_admin' }>;
-
-export function requireOperator(identity: Identity | null, ...roles: Role[]): Operator {
-  if (!identity) throw unauthorized();
-  if (identity.type !== 'operator' || !roles.includes(identity.role)) throw forbidden();
-  return identity;
-}
-
-export function requireBooth(identity: Identity | null): Booth {
-  if (!identity) throw unauthorized();
-  if (identity.type !== 'booth') throw forbidden();
-  return identity;
-}
-
-export function requirePlatformAdmin(identity: Identity | null): PlatformAdmin {
-  if (!identity) throw unauthorized();
-  if (identity.type !== 'platform_admin') throw forbidden();
-  return identity;
+export function chooseMembership(memberships: Membership[], requested: string | null) {
+  if (requested) return memberships.find((m) => m.orgId === requested) ?? null;
+  return memberships.length === 1 ? (memberships[0] ?? null) : null;
 }

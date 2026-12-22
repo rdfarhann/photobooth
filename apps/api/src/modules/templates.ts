@@ -3,8 +3,8 @@ import { createTemplateSchema, layoutSchema, savedTemplateSchema } from '@photob
 import { schema, withOrg, type Transaction, and, asc, eq, type SQL } from '@photobooth/db';
 import { v7 as uuidv7 } from 'uuid';
 import { notFound } from '../http/errors';
-import { requireOperator } from '../http/identity';
-import { body, createRouter, errors, ok, operatorAuth } from '../http/router';
+import { operators } from '../http/access';
+import { body, createRouter, errors, ok } from '../http/router';
 
 const { photoLayouts, templates, eventTemplates } = schema;
 
@@ -40,19 +40,20 @@ export const eventTemplateList = (tx: Transaction, eventId: string) =>
     .where(eq(eventTemplates.eventId, eventId))
     .orderBy(asc(eventTemplates.sortOrder));
 
-const common = { tags: ['Template'], security: operatorAuth };
+const common = { tags: ['Template'] };
 
 export const templateRoutes = createRouter()
   .openapi(
     createRoute({
       ...common,
+      ...operators('owner', 'admin', 'staff'),
       method: 'get',
       path: '/v1/layouts',
       summary: 'Layout bawaan',
       responses: { 200: ok(z.array(layoutSchema)), ...errors(401, 403) },
     }),
     async (c) => {
-      const { orgId } = requireOperator(c.var.identity, 'owner', 'admin', 'staff');
+      const { orgId } = c.var.operator;
       const layouts = await withOrg(c.var.db, orgId, (tx) =>
         tx.select(layoutColumns).from(photoLayouts).orderBy(asc(photoLayouts.sortOrder)),
       );
@@ -62,13 +63,14 @@ export const templateRoutes = createRouter()
   .openapi(
     createRoute({
       ...common,
+      ...operators('owner', 'admin', 'staff'),
       method: 'get',
       path: '/v1/templates',
       summary: 'Template milik organisasi',
       responses: { 200: ok(z.array(savedTemplateSchema)), ...errors(401, 403) },
     }),
     async (c) => {
-      const { orgId } = requireOperator(c.var.identity, 'owner', 'admin', 'staff');
+      const { orgId } = c.var.operator;
       const found = await withOrg(c.var.db, orgId, (tx) =>
         selectTemplates(tx, eq(templates.orgId, orgId)),
       );
@@ -78,6 +80,7 @@ export const templateRoutes = createRouter()
   .openapi(
     createRoute({
       ...common,
+      ...operators('owner', 'admin'),
       method: 'post',
       path: '/v1/templates',
       summary: 'Buat template dari layout',
@@ -88,7 +91,7 @@ export const templateRoutes = createRouter()
       },
     }),
     async (c) => {
-      const { orgId } = requireOperator(c.var.identity, 'owner', 'admin');
+      const { orgId } = c.var.operator;
       const input = c.req.valid('json');
       const id = uuidv7();
       const template = await withOrg(c.var.db, orgId, async (tx) => {

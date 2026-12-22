@@ -4,22 +4,31 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { ApiError } from './http/errors';
 import type { Authenticate } from './http/identity';
+import type { RateLimit } from './http/rate-limit';
 import { createRouter } from './http/router';
 import { boothRoutes } from './modules/booth';
 import { eventRoutes } from './modules/events';
 import { galleryRoutes } from './modules/gallery';
+import { identityRoutes } from './modules/identity';
+import { pairingRoutes } from './modules/pairing';
 import { templateRoutes } from './modules/templates';
 
 export interface Dependencies {
   db: Database;
   authenticate: Authenticate;
+  pairingLimit: RateLimit;
   /** Menerima kesalahan tak terduga. Jangan mencatat token atau isi permintaan. */
   report?: (error: unknown, requestId: string) => void;
 }
 
 const MAX_BODY = 64 * 1024;
 
-export function createApp({ db, authenticate, report = defaultReport }: Dependencies) {
+export function createApp({
+  db,
+  authenticate,
+  pairingLimit,
+  report = defaultReport,
+}: Dependencies) {
   const app = createRouter();
 
   app.use(secureHeaders());
@@ -28,6 +37,7 @@ export function createApp({ db, authenticate, report = defaultReport }: Dependen
     c.set('requestId', requestId);
     c.header('X-Request-Id', requestId);
     c.set('db', db);
+    c.set('pairingLimit', pairingLimit);
     await next();
   });
   app.use(
@@ -44,7 +54,9 @@ export function createApp({ db, authenticate, report = defaultReport }: Dependen
   });
 
   app.get('/health', (c) => c.json({ status: 'ok' }));
+  app.route('/', identityRoutes);
   app.route('/', eventRoutes);
+  app.route('/', pairingRoutes);
   app.route('/', templateRoutes);
   app.route('/', boothRoutes);
   app.route('/', galleryRoutes);
@@ -52,7 +64,8 @@ export function createApp({ db, authenticate, report = defaultReport }: Dependen
   app.openAPIRegistry.registerComponent('securitySchemes', 'operator', {
     type: 'http',
     scheme: 'bearer',
-    description: 'JWT Supabase milik operator',
+    description:
+      'Access token Supabase. Tambahkan header X-Org-Id bila punya lebih dari satu organisasi',
   });
   app.openAPIRegistry.registerComponent('securitySchemes', 'booth', {
     type: 'http',
@@ -61,7 +74,7 @@ export function createApp({ db, authenticate, report = defaultReport }: Dependen
   });
   app.doc31('/openapi.json', {
     openapi: '3.1.0',
-    info: { title: 'sawostudio API', version: '0.1.0' },
+    info: { title: 'sawostudio API', version: '0.2.0' },
   });
 
   app.notFound((c) =>

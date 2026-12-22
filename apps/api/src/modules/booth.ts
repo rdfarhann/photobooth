@@ -3,13 +3,14 @@ import {
   boothConfigSchema,
   createdSessionSchema,
   createSessionSchema,
+  FREE_PLAN,
   heartbeatSchema,
   type CreateSession,
 } from '@photobooth/contracts';
-import { schema, withOrg, type Transaction, and, eq } from '@photobooth/db';
+import { schema, withOrg, type Transaction, and, eq, count } from '@photobooth/db';
 import { conflict, notFound } from '../http/errors';
-import { requireBooth } from '../http/identity';
-import { body, boothAuth, createRouter, errors, ok } from '../http/router';
+import { boothsOnly } from '../http/access';
+import { body, createRouter, errors, ok } from '../http/router';
 import { presentEvent } from './events';
 import { eventTemplateList } from './templates';
 
@@ -60,7 +61,7 @@ async function findRepeat(
   return session;
 }
 
-const common = { tags: ['Booth'], security: boothAuth };
+const common = { tags: ['Booth'], ...boothsOnly };
 
 export const boothRoutes = createRouter()
   .openapi(
@@ -72,15 +73,28 @@ export const boothRoutes = createRouter()
       responses: { 200: ok(boothConfigSchema), ...errors(401, 403, 404) },
     }),
     async (c) => {
-      const { orgId, boothId } = requireBooth(c.var.identity);
+      const { orgId, boothId } = c.var.booth;
       const config = await withOrg(c.var.db, orgId, async (tx) => {
         const [booth] = await tx.select().from(booths).where(eq(booths.id, boothId));
         if (!booth) throw notFound('Booth');
         const eventId = booth.currentEventId;
+        const event = eventId ? await presentEvent(tx, eventId) : null;
+        const [used] = eventId
+          ? await tx
+              .select({ total: count() })
+              .from(photoSessions)
+              .where(eq(photoSessions.eventId, eventId))
+          : [];
+        const free = event?.tier === 'free';
         return {
           booth: { id: booth.id, name: booth.name },
-          event: eventId ? await presentEvent(tx, eventId) : null,
+          event,
           templates: eventId ? await eventTemplateList(tx, eventId) : [],
+          limits: {
+            maxSessions: free ? FREE_PLAN.sessionsPerEvent : null,
+            sessionsUsed: used?.total ?? 0,
+            watermark: free,
+          },
         };
       });
       return c.json(config, 200);
@@ -96,7 +110,7 @@ export const boothRoutes = createRouter()
       responses: { 204: { description: 'Diterima' }, ...errors(400, 401, 403, 404, 422) },
     }),
     async (c) => {
-      const { orgId, boothId } = requireBooth(c.var.identity);
+      const { orgId, boothId } = c.var.booth;
       const health = c.req.valid('json');
       const updated = await withOrg(c.var.db, orgId, (tx) =>
         tx
@@ -123,7 +137,7 @@ export const boothRoutes = createRouter()
       },
     }),
     async (c) => {
-      const { orgId, boothId } = requireBooth(c.var.identity);
+      const { orgId, boothId } = c.var.booth;
       const input = c.req.valid('json');
       const hash = fromBase64Url(input.qrTokenHash);
       const now = new Date();
@@ -133,7 +147,12 @@ export const boothRoutes = createRouter()
         if (repeat) return { session: repeat, created: false };
 
         const [event] = await tx
-          .select({ status: events.status, endsAt: events.endsAt, days: events.retentionDays })
+          .select({
+            status: events.status,
+            endsAt: events.endsAt,
+            days: events.retentionDays,
+            tier: events.tier,
+          })
           .from(events)
           .innerJoin(
             eventBooths,
@@ -157,7 +176,9 @@ export const boothRoutes = createRouter()
         if (!template) throw notFound('Template');
 
         const capturedAt = new Date(input.capturedAt);
-        const expiresAt = expiryOf(capturedAt, event.days, now);
+        const days =
+          event.tier === 'free' ? Math.min(event.days, FREE_PLAN.retentionDays) : event.days;
+        const expiresAt = expiryOf(capturedAt, days, now);
         // ID bisa saja sudah dipakai organisasi lain; barisnya tidak terlihat, tetapi tetap bentrok.
         const [session] = await tx
           .insert(photoSessions)

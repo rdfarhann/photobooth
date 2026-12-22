@@ -3,23 +3,34 @@ import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { openLocal } from '@photobooth/db/node';
 import { createApp } from './app';
-import { DEV_TOKENS, devAuthenticate, seedDevelopment } from './dev-seed';
+import { createAuthenticator } from './auth/authenticator';
+import { createSupabaseVerifier } from './auth/supabase-jwt';
+import { DEV_TOKENS, seedDevelopment, withDevTokens } from './dev-seed';
+import { memoryLimit } from './http/rate-limit';
+import { SUPABASE_URL } from './supabase-project';
 
 // Hanya untuk laptop developer. Worker produksi tidak pernah mengimpor file ini.
+// Tes E2E memakai database kosong di memori.
+const inMemory = process.env.API_DATA === 'memory';
 const dataDir = fileURLToPath(new URL('../.data', import.meta.url));
-mkdirSync(dataDir, { recursive: true });
-const { db } = await openLocal(dataDir);
+if (!inMemory) mkdirSync(dataDir, { recursive: true });
+const { db } = await openLocal(inMemory ? undefined : dataDir);
 await seedDevelopment(db);
 
+const port = Number(process.env.API_PORT ?? 8787);
 serve(
   {
-    fetch: createApp({ db, authenticate: devAuthenticate }).fetch,
-    port: 8787,
+    fetch: createApp({
+      db,
+      authenticate: withDevTokens(createAuthenticator(db, createSupabaseVerifier(SUPABASE_URL))),
+      pairingLimit: memoryLimit(5, 60_000),
+    }).fetch,
+    port,
     hostname: '127.0.0.1',
   },
   () => {
-    console.log('API lokal: http://localhost:8787');
-    console.log('Kontrak:   http://localhost:8787/openapi.json');
+    console.log(`API lokal: http://localhost:${port}`);
+    console.log(`Kontrak:   http://localhost:${port}/openapi.json`);
     console.log(`Token uji: ${Object.keys(DEV_TOKENS).join(', ')}`);
   },
 );

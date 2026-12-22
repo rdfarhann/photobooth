@@ -1,7 +1,7 @@
 {
   "name": "@photobooth/booth",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,13 +13,16 @@
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "5.3.1",
     "@fontsource/bowlby-one": "5.3.1",
+    "@photobooth/api-client": "workspace:*",
     "@photobooth/camera": "workspace:*",
     "@photobooth/contracts": "workspace:*",
     "@photobooth/imaging": "workspace:*",
+    "@photobooth/ui": "workspace:*",
     "@xstate/react": "6.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "xstate": "5.33.5"
+    "xstate": "5.33.5",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

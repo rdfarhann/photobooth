@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { strip4 } from './builtin-templates';
-import { canvasSchema, slotsSchema } from './template';
+import { canvasSchema, slotsSchema, type TemplateText } from './template';
 
 export const layoutSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),
@@ -38,3 +38,17 @@ export const builtinLayouts: Layout[] = z.array(layoutSchema).parse([
     slots: [{ x: 0.03, y: 0.045, w: 0.94, h: 0.8 }],
   },
 ]);
+
+const nameAndDate = (sizes: [number, number], y: [number, number]): TemplateText[] => [
+  { value: '{{event.name}}', x: 0.5, y: y[0], size: sizes[0], color: '#1B1A17', font: 'display' },
+  { value: '{{event.date}}', x: 0.5, y: y[1], size: sizes[1], color: '#1B1A17', font: 'body' },
+];
+const textsByLayout: Record<string, TemplateText[]> = {
+  'strip-4': strip4.texts,
+  'strip-3': nameAndDate([46, 28], [0.905, 0.945]),
+  'kartu-4': nameAndDate([68, 40], [0.905, 0.95]),
+  'kartu-1': nameAndDate([68, 40], [0.905, 0.96]),
+};
+
+/** Nama dan tanggal event di ruang kosong layout. */
+export const defaultTexts = (layoutId: string): TemplateText[] => textsByLayout[layoutId] ?? [];

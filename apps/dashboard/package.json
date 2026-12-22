@@ -1,0 +1,35 @@
+{
+  "name": "@photobooth/dashboard",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p .",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@photobooth/api-client": "workspace:*",
+    "@photobooth/contracts": "workspace:*",
+    "@photobooth/ui": "workspace:*",
+    "@supabase/supabase-js": "2.121.0",
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-router": "1.171.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@photobooth/api": "workspace:*",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "jose": "6.3.1",
+    "tsx": "4.23.16",
+    "vite": "8.4.5"
+  }
+}
