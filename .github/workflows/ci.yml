@@ -40,3 +40,28 @@ jobs:
         with:
           name: playwright-${{ matrix.os }}
           path: apps/booth/test-results
+
+  # Tes yang sama di Postgres sungguhan, dengan pengguna terbatas seperti di Supabase.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: psql postgres://postgres:ci@localhost:5432/postgres -c "create role tester login createdb createrole password 'ci'"
+      - run: pnpm vitest run apps/api packages/db
+        env:
+          TEST_DATABASE_URL: postgres://tester:ci@localhost:5432/postgres

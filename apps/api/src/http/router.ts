@@ -1,0 +1,56 @@
+import { OpenAPIHono, z, type RouteConfig } from '@hono/zod-openapi';
+import { errorSchema } from '@photobooth/contracts';
+import type { Database } from '@photobooth/db';
+import { ApiError } from './errors';
+import type { Identity } from './identity';
+
+export interface AppEnv {
+  Variables: { db: Database; identity: Identity | null; requestId: string };
+}
+
+export const createRouter = () =>
+  new OpenAPIHono<AppEnv>({
+    defaultHook: (result) => {
+      if (result.success) return;
+      throw new ApiError(
+        422,
+        'VALIDATION_FAILED',
+        'Data yang dikirim belum benar.',
+        result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      );
+    },
+  });
+
+const json = <T extends z.ZodType>(schema: T, description: string) => ({
+  description,
+  content: { 'application/json': { schema } },
+});
+
+export const ok = <T extends z.ZodType>(schema: T, description = 'Berhasil') =>
+  json(schema, description);
+export const body = <T extends z.ZodType>(schema: T) => ({
+  required: true,
+  content: { 'application/json': { schema } },
+});
+
+const descriptions = {
+  400: 'JSON tidak bisa dibaca',
+  401: 'Belum masuk',
+  403: 'Tidak punya izin',
+  404: 'Tidak ditemukan, atau milik organisasi lain',
+  409: 'Bertabrakan dengan keadaan sekarang',
+  422: 'Data tidak valid',
+} as const;
+
+type ErrorStatus = keyof typeof descriptions;
+
+export const errors = <S extends ErrorStatus>(...statuses: S[]) =>
+  Object.fromEntries(statuses.map((s) => [s, json(errorSchema, descriptions[s])])) as Record<
+    S,
+    ReturnType<typeof json<typeof errorSchema>>
+  >;
+
+export const operatorAuth = [{ operator: [] }] satisfies RouteConfig['security'];
+export const boothAuth = [{ booth: [] }] satisfies RouteConfig['security'];
+
+export const idParam = z.object({ id: z.uuid() });

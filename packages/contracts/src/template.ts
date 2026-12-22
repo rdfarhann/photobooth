@@ -9,29 +9,35 @@ export const slotSchema = z
     message: 'Slot keluar dari kanvas',
   });
 
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+export const canvasSchema = z.object({
+  width: z.number().int().positive().max(4096),
+  height: z.number().int().positive().max(4096),
+  dpi: z.number().int().positive(),
+  background: hexColor,
+});
+
+export const templateTextSchema = z.object({
+  value: z.string().max(120),
+  x: unit,
+  y: unit,
+  size: z.number().positive().max(400),
+  color: hexColor,
+  font: z.enum(['display', 'body']).default('body'),
+});
+
+export const slotsSchema = z.array(slotSchema).min(1).max(6);
+
 export const templateSchema = z.object({
   version: z.number().int().positive(),
   name: z.string().min(1),
-  canvas: z.object({
-    width: z.number().int().positive().max(4096),
-    height: z.number().int().positive().max(4096),
-    dpi: z.number().int().positive(),
-    background: z.string().regex(/^#[0-9a-f]{6}$/i),
-  }),
-  slots: z.array(slotSchema).min(1).max(6),
-  texts: z
-    .array(
-      z.object({
-        value: z.string(),
-        x: unit,
-        y: unit,
-        size: z.number().positive(),
-        color: z.string().regex(/^#[0-9a-f]{6}$/i),
-        font: z.enum(['display', 'body']).default('body'),
-      }),
-    )
-    .default([]),
+  canvas: canvasSchema,
+  slots: slotsSchema,
+  texts: z.array(templateTextSchema).max(6).default([]),
 });
 
 export type Slot = z.infer<typeof slotSchema>;
 export type Template = z.infer<typeof templateSchema>;
+export type Canvas = z.infer<typeof canvasSchema>;
+export type TemplateText = z.infer<typeof templateTextSchema>;
