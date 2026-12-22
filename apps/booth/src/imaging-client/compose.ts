@@ -1,5 +1,5 @@
 import type { Template } from '@photobooth/contracts';
-import { composeToJpeg, type TextVariables } from '@photobooth/imaging';
+import { composeToJpeg, type Look } from '@photobooth/imaging';
 import { loadFonts } from './fonts';
 import type { ComposeRequest, ComposeResponse } from './protocol';
 
@@ -40,15 +40,15 @@ function getWorker(): Worker {
 export async function compose(
   template: Template,
   photos: Blob[],
-  variables: TextVariables,
+  look: Look,
 ): Promise<{ blob: Blob; ms: number }> {
   const start = performance.now();
   const blob = usesWorker()
     ? await new Promise<Blob>((resolve, reject) => {
-        const request: ComposeRequest = { id: nextId++, template, photos, variables };
+        const request: ComposeRequest = { id: nextId++, template, photos, look };
         pending.set(request.id, { resolve, reject });
         getWorker().postMessage(request);
       })
-    : await loadFonts(document.fonts).then(() => composeToJpeg(template, photos, variables));
+    : await loadFonts(document.fonts).then(() => composeToJpeg(template, photos, look));
   return { blob, ms: performance.now() - start };
 }

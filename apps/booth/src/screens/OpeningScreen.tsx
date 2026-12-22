@@ -2,18 +2,28 @@ import { useEffect } from 'react';
 import { useBoothLink } from '../booth-link/store';
 import { CameraProblem } from '../camera-ui/CameraProblem';
 import type { CameraState } from '../camera-ui/use-camera';
+import { toggleLanguage, useTexts } from '../lang';
+import { useStorage } from '../session-store/booth-store';
 import { BRAND } from '../settings';
 
-export function OpeningScreen({ camera, onStart }: { camera: CameraState; onStart: () => void }) {
+interface Props {
+  camera: CameraState;
+  hasTemplates: boolean;
+  onStart: () => void;
+}
+
+export function OpeningScreen({ camera, hasTemplates, onStart }: Props) {
+  const t = useTexts();
+  const { localSessions } = useStorage();
   const { config, revoked } = useBoothLink();
   const event = config?.event;
-  // Dihitung dari data server terakhir. Sesi yang sudah berjalan tidak pernah dihentikan.
+  // Sesi yang sudah berjalan tidak pernah dihentikan; batas hanya diperiksa di sini.
   const full =
     config !== null &&
     config.limits.maxSessions !== null &&
-    config.limits.sessionsUsed >= config.limits.maxSessions;
+    config.limits.sessionsUsed + localSessions >= config.limits.maxSessions;
   const closed = revoked || full;
-  const canStart = camera.stream !== null && !closed;
+  const canStart = camera.stream !== null && !closed && hasTemplates;
 
   // Spasi, Enter, dan remote presentasi ikut memulai, jadi tamu tidak perlu mengarahkan mouse.
   useEffect(() => {
@@ -32,14 +42,19 @@ export function OpeningScreen({ camera, onStart }: { camera: CameraState; onStar
     <main className="screen opening">
       <header className="sign">
         <span className="brand">{BRAND}</span>
-        {config ? (
-          <a href="#panel">Operator</a>
-        ) : (
-          <nav>
-            <a href="#cek">Cek perangkat</a>
-            <a href="#hubungkan">Hubungkan booth</a>
-          </nav>
-        )}
+        <nav>
+          <button type="button" className="text-button" onClick={toggleLanguage}>
+            {t.other}
+          </button>
+          {config ? (
+            <a href="#panel">{t.operator}</a>
+          ) : (
+            <>
+              <a href="#cek">Cek perangkat</a>
+              <a href="#hubungkan">Hubungkan booth</a>
+            </>
+          )}
+        </nav>
       </header>
       <div className="opening-body">
         <div className="booth-window" aria-hidden="true">
@@ -49,12 +64,8 @@ export function OpeningScreen({ camera, onStart }: { camera: CameraState; onStar
         <div className="opening-side">
           {closed ? (
             <div role="alert">
-              <h1>Booth istirahat dulu</h1>
-              <p className="lead">
-                {full
-                  ? 'Jatah sesi event ini sudah habis. Silakan hubungi operator.'
-                  : 'Booth ini perlu dihubungkan lagi. Silakan hubungi operator.'}
-              </p>
+              <h1>{t.closed}</h1>
+              <p className="lead">{full ? t.full : t.revoked}</p>
             </div>
           ) : camera.error ? (
             <div className="opening-problem">
@@ -64,11 +75,9 @@ export function OpeningScreen({ camera, onStart }: { camera: CameraState; onStar
             <div className="opening-info">
               <div>
                 {event && <p className="event-name">{event.name}</p>}
-                <h1>{event?.branding.headline || 'Siap bergaya?'}</h1>
-                <p className="lead">
-                  Masuk ke bilik, tutup tirainya, dan bergaya empat kali. Stripnya langsung jadi.
-                </p>
-                <p>Foto tidak dikirim ke mana pun dan dihapus setelah sesi selesai.</p>
+                <h1>{event?.branding.headline || t.ready}</h1>
+                <p className="lead">{t.lead}</p>
+                {!config && <p>{t.demo}</p>}
               </div>
               <div className="showcase" aria-hidden="true">
                 <img src="/contoh-strip.svg" alt="" />
@@ -76,7 +85,7 @@ export function OpeningScreen({ camera, onStart }: { camera: CameraState; onStar
             </div>
           )}
           <button type="button" className="button big" disabled={!canStart} onClick={onStart}>
-            Mulai foto
+            {t.start}
           </button>
         </div>
       </div>

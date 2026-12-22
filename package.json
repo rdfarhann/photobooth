@@ -1,7 +1,7 @@
 {
   "name": "photobooth",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.6.0",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -16,6 +16,7 @@
     "test:e2e": "pnpm --filter @photobooth/booth test:e2e && pnpm --filter @photobooth/dashboard test:e2e",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e",
     "dev:api": "pnpm --filter @photobooth/api dev",
+    "preview:booth": "pnpm --filter @photobooth/booth build && pnpm --filter @photobooth/booth preview",
     "auth:cek": "pnpm --filter @photobooth/api auth:cek",
     "db:migrate": "pnpm --filter @photobooth/db migrate"
   },

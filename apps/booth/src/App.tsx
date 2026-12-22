@@ -3,10 +3,14 @@ import { startReporting, useBoothLink } from './booth-link/store';
 import { useCamera } from './camera-ui/use-camera';
 import { CheckScreen } from './screens/CheckScreen';
 import { NewPinScreen, PairScreen } from './screens/PairScreen';
+import { PhotosScreen } from './screens/PhotosScreen';
 import { PanelScreen } from './screens/PanelScreen';
 import { PinGate } from './screens/PinGate';
 import { SessionScreen } from './screens/SessionScreen';
+import { pendingFiles, safely, store } from './session-store/booth-store';
 import { loadCountdown, saveCountdown } from './settings';
+
+const PURGE_MS = 60 * 60_000;
 
 export function App() {
   const [hash, setHash] = useState(window.location.hash);
@@ -19,7 +23,16 @@ export function App() {
   useEffect(() => {
     cameraReady.current = camera.stream !== null;
   }, [camera.stream]);
-  useEffect(() => startReporting(() => cameraReady.current), []);
+  useEffect(
+    () => startReporting({ cameraOk: () => cameraReady.current, pendingUploads: pendingFiles }),
+    [],
+  );
+  useEffect(() => {
+    const timer = setInterval(() => void safely(() => store.purge()), PURGE_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const update = () => {
@@ -46,10 +59,10 @@ export function App() {
       />
     );
   }
-  if ((hash === '#panel' || hash === '#cek') && config && !hasPin) {
+  if (['#panel', '#cek', '#foto'].includes(hash) && config && !hasPin) {
     return <NewPinScreen onDone={openPanel} />;
   }
-  if (hash === '#panel' && config) {
+  if ((hash === '#panel' || hash === '#foto') && config) {
     return (
       <PinGate
         unlocked={unlocked}
@@ -57,12 +70,16 @@ export function App() {
           setUnlocked(true);
         }}
       >
-        <PanelScreen
-          camera={camera}
-          onLeave={() => {
-            setUnlocked(false);
-          }}
-        />
+        {hash === '#foto' ? (
+          <PhotosScreen />
+        ) : (
+          <PanelScreen
+            camera={camera}
+            onLeave={() => {
+              setUnlocked(false);
+            }}
+          />
+        )}
       </PinGate>
     );
   }

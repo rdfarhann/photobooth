@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 
 interface Props {
   stream: MediaStream | null;
@@ -24,7 +24,7 @@ export function CameraStage({ stream, videoRef, slotRatio, children }: Props) {
   };
 
   return (
-    <div className="stage" style={{ aspectRatio: slotRatio ?? cameraRatio }}>
+    <div className="stage" style={{ '--ratio': slotRatio ?? cameraRatio } as CSSProperties}>
       <video
         ref={videoRef}
         className="stage-video"

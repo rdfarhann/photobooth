@@ -10,7 +10,9 @@ describe('drawTemplate', () => {
   it('menggambar setiap foto ke slotnya sendiri, sesuai urutan', () => {
     const ctx = fakeContext();
     const photos = [1, 2, 3, 4].map((id) => ({ ...photo, id }) as unknown as PhotoSource);
-    drawTemplate(ctx as unknown as Context2D, strip4, photos, { 'event.name': 'Wisuda' });
+    drawTemplate(ctx as unknown as Context2D, strip4, photos, {
+      variables: { 'event.name': 'Wisuda' },
+    });
 
     expect(ctx.drawImage.mock.calls.map((c) => c[0])).toEqual(photos);
     expect(ctx.drawImage.mock.calls.map((c) => c[6])).toEqual([36, 423, 810, 1197]);

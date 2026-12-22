@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 — Phase 5: sesi foto lengkap dan mode offline
+
+- Tamu memilih susunan foto dari template event, membaca persetujuan, lalu memotret.
+- Layar edit: ulangi foto satu per satu sesuai batas dari operator, empat frame (Polos, Tirai, Enamel, Rol film), dan enam warna film.
+- Foto disimpan ke laptop sebelum layar berikutnya tampil. Sesi yang terputus bisa dilanjutkan selama 5 menit; setelah itu stripnya disusun otomatis bila fotonya lengkap.
+- Aplikasi booth terbuka dan berjalan tanpa internet setelah pernah dibuka sekali.
+- Panel operator punya halaman **Foto tersimpan** untuk mengunduh, mencetak, dan menghapus. Foto dihapus otomatis setelah masa simpan event habis.
+- Event gratis memakai watermark, dan jatah 30 sesi dihitung di laptop walau sedang offline.
+- Teks untuk tamu tersedia dalam Bahasa Indonesia dan Inggris. Hitung mundur bersuara, bisa dimatikan di **Cek perangkat**.
+- Kamera yang terlepas di tengah sesi tidak lagi menghapus foto yang sudah diambil.
+- Tidak ada migrasi baru.
+
 ## 0.5.1 — Alur operator lebih sederhana
 
 - Membuat event cukup mengisi nama dan tanggal. Jam, template pertama, dan nama booth sudah terisi; isian lain ada di **Pengaturan lain**.

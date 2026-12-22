@@ -1,6 +1,6 @@
 # sawostudio photobooth
 
-Photobooth berbasis browser yang ditujukan untuk event. Repo ini sudah menyelesaikan kode **Phase 4**: booth, dashboard operator, galeri tamu, dan API. Pilih template, retake, dan filter di booth dibuat di Phase 5; booth mulai mengirim foto di Phase 6.
+Photobooth berbasis browser yang ditujukan untuk event. Repo ini sudah menyelesaikan kode **Phase 5**: booth lengkap dengan mode offline, dashboard operator, galeri tamu, dan API. Foto masih tersimpan di laptop booth; pengiriman ke server dan QR dibuat di Phase 6.
 
 ## Menjalankan di Windows
 
@@ -34,6 +34,18 @@ Halaman masuk dashboard menampilkan tombol **Pemilik**, **Staf**, dan **Admin pl
 3. Buat PIN 4 sampai 6 angka, lalu klik **Mulai booth**.
 
 Untuk membuka pengaturan booth lagi, klik **Operator** di layar booth dan masukkan PIN. Bila lupa, buat kode baru lalu hubungkan ulang.
+
+### Mencoba tanpa internet
+
+Mode offline hanya aktif di versi hasil build, bukan di `pnpm dev`:
+
+```bat
+pnpm preview:booth
+```
+
+Buka <http://localhost:4173>, tunggu beberapa detik, lalu matikan servernya dengan Ctrl+C. Muat ulang halamannya: booth tetap terbuka dan bisa dipakai memotret.
+
+Foto booth yang terhubung tersimpan di Chrome laptop itu. Jangan menghapus data situs atau memakai jendela Incognito saat event.
 
 ### Memakai login Supabase di dashboard
 
@@ -115,16 +127,17 @@ Jalankan lagi setiap kali ada versi baru. Migrasi yang sudah terpasang dilewati.
 
 ## Perintah
 
-| Perintah          | Fungsi                                           |
-| ----------------- | ------------------------------------------------ |
-| `pnpm dev`        | Semua aplikasi dan API di laptop                 |
-| `pnpm dev:api`    | Hanya API                                        |
-| `pnpm auth:cek`   | Menguji login Supabase terhadap API lokal        |
-| `pnpm db:migrate` | Memasang skema ke `DATABASE_URL`                 |
-| `pnpm test`       | Unit test                                        |
-| `pnpm test:e2e`   | Uji alur dengan kamera palsu, butuh `pnpm build` |
-| `pnpm check`      | Semua pemeriksaan, sama dengan CI                |
-| `pnpm format`     | Merapikan kode                                   |
+| Perintah             | Fungsi                                           |
+| -------------------- | ------------------------------------------------ |
+| `pnpm dev`           | Semua aplikasi dan API di laptop                 |
+| `pnpm dev:api`       | Hanya API                                        |
+| `pnpm preview:booth` | Booth versi build, untuk mencoba mode offline    |
+| `pnpm auth:cek`      | Menguji login Supabase terhadap API lokal        |
+| `pnpm db:migrate`    | Memasang skema ke `DATABASE_URL`                 |
+| `pnpm test`          | Unit test                                        |
+| `pnpm test:e2e`      | Uji alur dengan kamera palsu, butuh `pnpm build` |
+| `pnpm check`         | Semua pemeriksaan, sama dengan CI                |
+| `pnpm format`        | Merapikan kode                                   |
 
 Sebelum E2E pertama, pasang Chromium untuk tes:
 

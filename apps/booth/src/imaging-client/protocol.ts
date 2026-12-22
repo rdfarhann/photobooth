@@ -1,11 +1,11 @@
 import type { Template } from '@photobooth/contracts';
-import type { TextVariables } from '@photobooth/imaging';
+import type { Look } from '@photobooth/imaging';
 
 export interface ComposeRequest {
   id: number;
   template: Template;
   photos: Blob[];
-  variables: TextVariables;
+  look: Look;
 }
 
 export type ComposeResponse =

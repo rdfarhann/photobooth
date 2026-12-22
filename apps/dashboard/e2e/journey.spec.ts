@@ -148,6 +148,7 @@ test('kode diketik di laptop lain, dan PIN yang lupa bisa diganti', async ({ pag
   await booth.getByRole('button', { name: 'Mulai booth' }).click();
   await expect(booth.getByRole('button', { name: 'Mulai foto' })).toBeEnabled();
   await booth.keyboard.press('Space');
+  await booth.getByRole('button', { name: 'Setuju, mulai' }).click();
   await expect(booth.getByText('Foto 1 dari 4')).toBeVisible();
 });
 

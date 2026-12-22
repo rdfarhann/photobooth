@@ -1,4 +1,4 @@
-import type { Slot, Template } from '@photobooth/contracts';
+import type { Slot } from '@photobooth/contracts';
 
 export interface Size {
   width: number;
@@ -14,7 +14,7 @@ export interface Rect {
 /** Titik fokus vertikal sedikit di atas tengah supaya kepala tidak terpotong. */
 export const FOCUS_Y = 0.4;
 
-export function slotToPixels(slot: Slot, canvas: Template['canvas']): Rect {
+export function slotToPixels(slot: Slot, canvas: Size): Rect {
   const x = Math.round(slot.x * canvas.width);
   const y = Math.round(slot.y * canvas.height);
   return {

@@ -11,7 +11,7 @@ import { hashPin } from './pin';
 
 const KEY = 'booth.link';
 const HEARTBEAT_MS = 60_000;
-export const APP_VERSION = '0.5.1';
+export const APP_VERSION = '0.6.0';
 
 const linkSchema = z.object({
   token: z.string(),
@@ -150,15 +150,18 @@ export async function freeBytes(): Promise<number | null> {
   }
 }
 
-let cameraOk = () => false;
+interface Condition {
+  cameraOk: () => boolean;
+  pendingUploads: () => number;
+}
+let condition: Condition = { cameraOk: () => false, pendingUploads: () => 0 };
 
 async function report(): Promise<void> {
   if (!link || state.revoked) return;
   const health: Heartbeat = {
     appVersion: APP_VERSION,
-    cameraOk: cameraOk(),
-    // Foto belum dikirim ke server sampai antrean dibuat di Phase 6.
-    pendingUploads: 0,
+    cameraOk: condition.cameraOk(),
+    pendingUploads: condition.pendingUploads(),
     freeBytes: await freeBytes(),
   };
   await contact(() => api('POST', '/v1/booth/heartbeat', health));
@@ -166,8 +169,8 @@ async function report(): Promise<void> {
 }
 
 /** Melapor setiap menit, sekaligus mengambil perubahan event. */
-export function startReporting(isCameraOk: () => boolean): () => void {
-  cameraOk = isCameraOk;
+export function startReporting(current: Condition): () => void {
+  condition = current;
   const now = () => void report();
   // Kamera butuh waktu untuk siap; laporan pertama menunggunya sebentar.
   const first = setTimeout(now, 3_000);

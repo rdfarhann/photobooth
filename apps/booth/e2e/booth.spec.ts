@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { begin, finish, linkBooth, linkedConfig, stored, toEdit } from './booth-fixture';
 
 /** Membaca JPEG dan mengambil warna pada beberapa titik. */
 const inspect = (page: Page, jpeg: Buffer, points: [number, number][]) =>
@@ -26,8 +27,10 @@ const isBlue = ([r = 0, , b = 0]: number[]) => b > 150 && r < 100;
 test('empat foto menjadi strip siap cetak yang tidak tercermin', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('video')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
-  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await begin(page);
   await expect(page.locator('.countdown')).toHaveText('3');
+  await toEdit(page);
+  await finish(page);
   await expect(page.getByRole('heading', { name: 'Ini strip kalian!' })).toBeVisible({
     timeout: 30_000,
   });
@@ -72,17 +75,22 @@ test('foto lagi langsung memulai sesi baru, dan layar hasil kembali sendiri', as
   await page.clock.install();
   await page.goto('/');
   await expect(page.getByText('sawostudio')).toBeVisible();
-  const toResult = async () => {
+  const reach = async (target: Locator) => {
     // Jam dipercepat, tetapi menyimpan foto tetap butuh waktu sungguhan di antara langkah.
     for (let i = 0; i < 120; i++) {
-      if (await page.locator('.result').isVisible()) return;
+      if (await target.isVisible()) return;
       await page.clock.runFor(250);
       await page.waitForTimeout(40);
     }
-    await expect(page.locator('.result')).toBeVisible();
+    await expect(target).toBeVisible();
+  };
+  const toResult = async () => {
+    await reach(page.locator('.edit'));
+    await finish(page);
+    await reach(page.locator('.result'));
   };
   await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await begin(page);
   await toResult();
 
   await page.getByRole('button', { name: 'Foto lagi' }).click();
@@ -100,13 +108,13 @@ test('hitung mundur pilihan operator dipakai di sesi berikutnya', async ({ page 
   await page.goto('/#cek');
   await page.getByLabel('5 dtk').check();
   await page.getByRole('link', { name: 'Kembali ke booth' }).click();
-  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await begin(page);
   await expect(page.locator('.countdown')).toHaveText('5');
 });
 
 test('sesi bisa dibatalkan lalu dimulai lagi', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await begin(page);
   await expect(page.getByAltText('Foto 1')).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Batal' }).click();
   await expect(page.getByAltText('Foto 1')).toHaveCount(0);
@@ -145,7 +153,7 @@ test('izin ditolak menampilkan cara memperbaikinya, lalu bisa dicoba lagi', asyn
 
 test('webcam tercabut di tengah sesi tidak membuat layar menggantung', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await begin(page);
   await expect(page.getByAltText('Foto 1')).toBeVisible({ timeout: 10_000 });
   await page.evaluate(() => {
     const stream = document.querySelector('video')?.srcObject as MediaStream;
@@ -155,5 +163,125 @@ test('webcam tercabut di tengah sesi tidak membuat layar menggantung', async ({ 
   });
   await expect(page.getByRole('alert')).toContainText('Kamera terlepas');
   await page.getByRole('button', { name: 'Coba lagi' }).click();
-  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeEnabled({ timeout: 10_000 });
+  // Foto yang sudah diambil tidak hilang; sesinya diteruskan.
+  await page.getByRole('button', { name: 'Lanjutkan' }).click({ timeout: 10_000 });
+  await toEdit(page);
+});
+
+test('pilihan frame, filter, dan foto ulang masuk ke strip', async ({ page, context }) => {
+  await linkBooth(context);
+  await page.goto('/');
+  await begin(page);
+  await toEdit(page);
+  await expect(page.getByText('Bisa mengulang 1 foto lagi')).toBeVisible();
+  const [before] = await stored(page);
+  await page.getByRole('button', { name: 'Ulangi foto 2' }).click();
+  await expect(page.getByText('Mengulang foto 2')).toBeVisible();
+  await toEdit(page);
+  await expect(page.getByText('Jatah mengulang sudah habis')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Ulangi/ })).toHaveCount(0);
+
+  await page.getByRole('radio', { name: 'Tirai' }).check();
+  await page.getByRole('radio', { name: 'Hitam putih' }).check();
+  await finish(page);
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Unduh strip' }).click();
+  const jpeg = await readFile(await (await download).path());
+  const { colors } = await inspect(page, jpeg, [
+    [150, 220],
+    [450, 1381],
+    [10, 900],
+  ]);
+  const [left = [], right = [], edge = []] = colors;
+  for (const [r = 0, g = 0, b = 0] of [left, right]) {
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(3);
+  }
+  expect(isRed([(edge[0] ?? 0) + 60, 0, edge[2] ?? 0])).toBe(true);
+
+  const [after] = await stored(page);
+  expect(after).toMatchObject({ id: before?.id, status: 'done', frame: 'tirai' });
+  expect(Object.keys(after?.files ?? {}).sort()).toEqual([
+    'raw-0',
+    'raw-1',
+    'raw-2',
+    'raw-3',
+    'strip',
+  ]);
+});
+
+for (const [layout, width, height, shots] of [
+  ['Strip 3 foto', 600, 1800, 3],
+  ['Kartu 4 foto', 1200, 1800, 4],
+  ['Kartu 1 foto', 1800, 1200, 1],
+] as const) {
+  test(`susunan ${layout}`, async ({ page }) => {
+    await page.goto('/');
+    await begin(page, layout);
+    await expect(page.getByText(`Foto 1 dari ${shots}`)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Batal' })).toBeInViewport({ ratio: 1 });
+    if (process.env.E2E_SCREENSHOTS) {
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `${process.env.E2E_SCREENSHOTS}/bilik-${shots}-${width}.png` });
+    }
+    await toEdit(page);
+    await finish(page);
+    await expect(page.locator('.strip')).toBeVisible();
+    const size = await page.locator('.strip').evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    });
+    expect(size).toEqual([width, height]);
+  });
+}
+
+test('event gratis: ada watermark, dan jatah sesi dihitung di laptop', async ({
+  page,
+  context,
+}) => {
+  await linkBooth(context, linkedConfig({ maxSessions: 1, watermark: true }));
+  await page.goto('/');
+  await begin(page, 'Kartu 1 foto');
+  await toEdit(page);
+  await finish(page);
+  await page.getByRole('button', { name: 'Selesai' }).click();
+  await expect(page.getByRole('heading', { name: 'Booth istirahat dulu' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Booth istirahat dulu' })).toBeVisible();
+});
+
+test('operator membuka, mengunduh, dan menghapus foto tersimpan', async ({ page, context }) => {
+  await linkBooth(context);
+  await page.goto('/');
+  await begin(page, 'Kartu 1 foto');
+  await toEdit(page);
+  await finish(page);
+  await page.getByRole('button', { name: 'Selesai' }).click();
+  await page.goto('/#foto');
+  await page.getByLabel('PIN').fill('2468');
+  await page.getByRole('button', { name: 'Buka panel' }).click();
+  await expect(page.locator('.photo-card img')).toBeVisible();
+  if (process.env.E2E_SCREENSHOTS) {
+    await page.screenshot({ path: `${process.env.E2E_SCREENSHOTS}/foto-tersimpan.png` });
+  }
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Unduh' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^sawostudio-[\d-]+\.jpg$/);
+  await page.getByRole('button', { name: 'Hapus' }).click();
+  await page.getByRole('button', { name: 'Ya, hapus' }).click();
+  await expect(page.getByText('Belum ada foto.')).toBeVisible();
+  expect((await stored(page))[0]).toMatchObject({ status: 'deleted', files: {} });
+});
+
+test('tamu bisa memakai Bahasa Inggris, dan tamu berikutnya kembali ke Indonesia', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'English' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('radio', { name: 'Kartu 1 foto' }).check();
+  await page.getByRole('button', { name: 'Agree and start' }).click();
+  await page.getByRole('button', { name: 'Make my card' }).click({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('heading', { name: 'Siap bergaya?' })).toBeVisible();
 });

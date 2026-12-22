@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { freeBytes, refresh, unpair, useBoothLink } from '../booth-link/store';
+import { installUpdate, useUpdateWaiting } from '../pwa';
+import { recount, useStorage } from '../session-store/booth-store';
 import type { CameraState } from '../camera-ui/use-camera';
 
 interface Row {
@@ -12,16 +14,22 @@ interface Row {
 
 export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave: () => void }) {
   const { config, online, revoked } = useBoothLink();
+  const storage = useStorage();
+  const updateWaiting = useUpdateWaiting();
   const [free, setFree] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    void recount(config);
+  }, [config]);
   useEffect(() => {
     void freeBytes().then(setFree);
   }, []);
   if (!config) return null;
 
   const { event, limits } = config;
+  const used = limits.sessionsUsed + storage.localSessions;
   const rows: Row[] = [
     {
       label: 'Koneksi',
@@ -51,14 +59,22 @@ export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave:
       value:
         limits.maxSessions === null
           ? 'Tidak dibatasi'
-          : `${limits.sessionsUsed} dari ${limits.maxSessions} sesi gratis`,
-      good: limits.maxSessions === null || limits.sessionsUsed < limits.maxSessions,
+          : `${used} dari ${limits.maxSessions} sesi gratis`,
+      good: limits.maxSessions === null || used < limits.maxSessions,
       help: 'Ajukan paket berbayar di dashboard supaya tamu bisa berfoto lagi.',
     },
   ];
 
+  if (storage.problem) {
+    rows.push({
+      label: 'Penyimpanan foto',
+      value: 'Ada foto yang gagal disimpan',
+      good: false,
+      help: 'Kosongkan ruang di laptop, lalu tutup dan buka lagi booth ini.',
+    });
+  }
   // Tanpa internet booth tetap berjalan, jadi koneksi tidak menahan tombol Mulai.
-  const ready = camera.stream !== null && !revoked && event !== null;
+  const ready = camera.stream !== null && !revoked && event !== null && config.templates.length > 0;
   const start = () => {
     onLeave();
     window.location.hash = '';
@@ -89,6 +105,14 @@ export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave:
           Mulai booth
         </button>
         <p>Panel terkunci dan booth tampil satu layar penuh. Tekan Esc untuk keluar.</p>
+        {updateWaiting && (
+          <button type="button" className="button dark" onClick={installUpdate}>
+            Pasang versi baru
+          </button>
+        )}
+        <a className="button quiet" href="#foto">
+          Foto tersimpan
+        </a>
         <button
           type="button"
           className="button quiet"

@@ -7,6 +7,7 @@ import { CameraStage } from '../camera-ui/CameraStage';
 import type { CameraState } from '../camera-ui/use-camera';
 import { compose, usesWorker } from '../imaging-client/compose';
 import { COUNTDOWNS } from '../settings';
+import { setSound, soundOn } from '../sound';
 import { evaluate, LIMITS, percentile, type Measurements } from './device-report';
 
 const COMPOSE_RUNS = 20;
@@ -20,6 +21,7 @@ interface Props {
 export function CheckScreen({ camera, countdown, onCountdown }: Props) {
   const linked = useBoothLink().config !== null;
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [sound, setSoundState] = useState(soundOn);
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
   const [result, setResult] = useState<Measurements | null>(null);
@@ -38,7 +40,15 @@ export function CheckScreen({ camera, countdown, onCountdown }: Props) {
       const composeMs: number[] = [];
       for (let i = 0; i < COMPOSE_RUNS; i++) {
         const photos = strip4.slots.map(() => photo);
-        composeMs.push((await compose(strip4, photos, { 'event.name': 'Uji' })).ms);
+        composeMs.push(
+          (
+            await compose(strip4, photos, {
+              variables: { 'event.name': 'Uji' },
+              filter: 'sepia',
+              frame: 'tirai',
+            })
+          ).ms,
+        );
       }
       setResult({
         camera: camera.stream.getVideoTracks()[0]?.label ?? '',
@@ -124,6 +134,17 @@ export function CheckScreen({ camera, countdown, onCountdown }: Props) {
             </label>
           ))}
         </fieldset>
+        <label className="tick">
+          <input
+            type="checkbox"
+            checked={sound}
+            onChange={(e) => {
+              setSoundState(e.target.checked);
+              setSound(e.target.checked);
+            }}
+          />
+          <span>Suara saat hitung mundur</span>
+        </label>
         <button
           type="button"
           className="button"

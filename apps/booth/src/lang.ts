@@ -1,0 +1,161 @@
+import { useSyncExternalStore } from 'react';
+
+const id = {
+  other: 'English',
+  ready: 'Siap bergaya?',
+  lead: 'Masuk ke bilik, tutup tirainya, lalu bergaya. Hasilnya langsung jadi.',
+  demo: 'Mode coba: foto tidak disimpan dan dihapus setelah sesi selesai.',
+  start: 'Mulai foto',
+  operator: 'Operator',
+  closed: 'Booth istirahat dulu',
+  full: 'Jatah sesi event ini sudah habis. Silakan hubungi operator.',
+  revoked: 'Booth ini perlu dihubungkan lagi. Silakan hubungi operator.',
+  chooseLayout: 'Pilih susunan foto',
+  beforeStart: 'Sebelum mulai',
+  consentKeep: (days: number) =>
+    `Foto disimpan penyelenggara event selama ${days} hari, lalu dihapus otomatis.`,
+  consentHelp:
+    'Penyelenggara bisa membuka foto untuk membantu kalian. Minta operator kalau mau dihapus lebih cepat.',
+  consentKids: 'Untuk anak-anak, minta izin orang tuanya dulu.',
+  consentDemo: 'Booth ini belum terhubung ke event, jadi fotonya tidak disimpan.',
+  gallery: 'Foto boleh tampil di galeri bersama event ini',
+  agree: 'Setuju, mulai',
+  back: 'Kembali',
+  lens: 'Lihat ke lensa',
+  photoOf: (n: number, total: number) => `Foto ${n} dari ${total}`,
+  photo: (n: number) => `Foto ${n}`,
+  retaking: (n: number) => `Mengulang foto ${n}`,
+  finished: 'Selesai',
+  cancel: 'Batal',
+  composing: 'Menyusun foto…',
+  stopped: 'Sesi terhenti',
+  stoppedHelp: 'Foto terakhir gagal diambil. Pastikan gambar kamera muncul, lalu lanjutkan.',
+  resume: 'Lanjutkan',
+  chooseFrame: 'Pilih frame',
+  chooseFilter: 'Pilih warna film',
+  frames: { polos: 'Polos', tirai: 'Tirai', enamel: 'Enamel', film: 'Rol film' },
+  filters: {
+    warna: 'Warna',
+    'hitam-putih': 'Hitam putih',
+    sepia: 'Sepia',
+    kontras: 'Kontras',
+    hangat: 'Hangat',
+    pudar: 'Pudar',
+  },
+  makeStrip: (card: boolean): string => (card ? 'Jadikan kartu' : 'Jadikan strip'),
+  preview: 'Pratinjau hasil',
+  retake: 'Ulangi',
+  retakePhoto: (n: number) => `Ulangi foto ${n}`,
+  retakesLeft: (n: number) =>
+    n > 0 ? `Bisa mengulang ${n} foto lagi` : 'Jatah mengulang sudah habis',
+  autoFinish: (s: number) => `Selesai otomatis dalam ${s} detik`,
+  composeFailed: 'Hasilnya gagal dibuat. Fotonya masih ada, coba tekan sekali lagi.',
+  result: (card: boolean): string => (card ? 'Ini kartu kalian!' : 'Ini strip kalian!'),
+  resultAlt: 'Hasil foto kalian',
+  save: 'Simpan sebelum pergi',
+  saveHelp: (days: number) =>
+    days > 0
+      ? `Hasilnya siap cetak. Operator masih bisa membukanya sampai ${days} hari ke depan.`
+      : 'Hasilnya siap cetak. Setelah layar kembali ke awal, fotonya dihapus.',
+  download: (card: boolean): string => (card ? 'Unduh kartu' : 'Unduh strip'),
+  backIn: (s: number) => `Kembali ke awal dalam ${s} detik`,
+  addTime: (s: number) => `Tambah ${s} detik`,
+  done: 'Selesai',
+  again: 'Foto lagi',
+  interrupted: 'Sesi tadi terputus',
+  interruptedHelp: 'Fotonya masih tersimpan. Kalau ini sesi kalian, lanjutkan dari foto terakhir.',
+  interruptedNo: 'Bukan sesi kami',
+};
+type Texts = typeof id;
+
+const en: Texts = {
+  other: 'Bahasa Indonesia',
+  ready: 'Ready to pose?',
+  lead: 'Step in, close the curtain, and strike a pose. Your photos are ready right away.',
+  demo: 'Demo mode: photos are not saved and are deleted after the session.',
+  start: 'Start',
+  operator: 'Operator',
+  closed: 'The booth is taking a break',
+  full: 'This event has used all its sessions. Please ask the operator.',
+  revoked: 'This booth needs to be connected again. Please ask the operator.',
+  chooseLayout: 'Choose a layout',
+  beforeStart: 'Before you start',
+  consentKeep: (days) =>
+    `The event host keeps your photos for ${days} days, then they are deleted automatically.`,
+  consentHelp: 'The host can open your photos to help you. Ask the operator to delete them sooner.',
+  consentKids: 'For children, please ask their parents first.',
+  consentDemo: 'This booth is not connected to an event, so photos are not saved.',
+  gallery: 'My photos may appear in this event’s shared gallery',
+  agree: 'Agree and start',
+  back: 'Back',
+  lens: 'Look at the lens',
+  photoOf: (n, total) => `Photo ${n} of ${total}`,
+  photo: (n) => `Photo ${n}`,
+  retaking: (n) => `Retaking photo ${n}`,
+  finished: 'Done',
+  cancel: 'Cancel',
+  composing: 'Putting it together…',
+  stopped: 'Session paused',
+  stoppedHelp: 'The last photo failed. Check that the camera picture shows, then continue.',
+  resume: 'Continue',
+  chooseFrame: 'Choose a frame',
+  chooseFilter: 'Choose a film look',
+  frames: { polos: 'Plain', tirai: 'Curtain', enamel: 'Enamel', film: 'Film roll' },
+  filters: {
+    warna: 'Color',
+    'hitam-putih': 'Black & white',
+    sepia: 'Sepia',
+    kontras: 'Contrast',
+    hangat: 'Warm',
+    pudar: 'Faded',
+  },
+  makeStrip: (card) => (card ? 'Make my card' : 'Make my strip'),
+  preview: 'Preview',
+  retake: 'Retake',
+  retakePhoto: (n) => `Retake photo ${n}`,
+  retakesLeft: (n) =>
+    n > 0 ? `You can retake ${n} more ${n === 1 ? 'photo' : 'photos'}` : 'No retakes left',
+  autoFinish: (s) => `Finishing automatically in ${s} seconds`,
+  composeFailed: 'That did not work. Your photos are safe, please try once more.',
+  result: (card) => (card ? 'Here is your card!' : 'Here is your strip!'),
+  resultAlt: 'Your finished photos',
+  save: 'Save it before you go',
+  saveHelp: (days) =>
+    days > 0
+      ? `It is ready to print. The operator can still open it for ${days} days.`
+      : 'It is ready to print. Photos are deleted when this screen closes.',
+  download: (card) => (card ? 'Download card' : 'Download strip'),
+  backIn: (s) => `Back to start in ${s} seconds`,
+  addTime: (s) => `Add ${s} seconds`,
+  done: 'Done',
+  again: 'Take another',
+  interrupted: 'The last session was interrupted',
+  interruptedHelp: 'The photos are safe. If this was your session, continue from the last photo.',
+  interruptedNo: 'Not our session',
+};
+
+let current: 'id' | 'en' = 'id';
+const listeners = new Set<() => void>();
+
+export function setLanguage(next: 'id' | 'en') {
+  current = next;
+  document.documentElement.lang = next;
+  listeners.forEach((notify) => {
+    notify();
+  });
+}
+export const toggleLanguage = () => {
+  setLanguage(current === 'id' ? 'en' : 'id');
+};
+
+/** Teks untuk tamu. Layar operator selalu memakai Bahasa Indonesia. */
+export function useTexts(): Texts {
+  const language = useSyncExternalStore(
+    (notify) => {
+      listeners.add(notify);
+      return () => listeners.delete(notify);
+    },
+    () => current,
+  );
+  return language === 'id' ? id : en;
+}

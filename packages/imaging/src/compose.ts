@@ -1,5 +1,7 @@
 import type { Template } from '@photobooth/contracts';
-import { coverCrop, slotToPixels } from './geometry';
+import { applyFilter, type FilterId } from './filters';
+import { FRAME_INK, paintFrame, type FrameId } from './frames';
+import { coverCrop, slotToPixels, type Rect } from './geometry';
 import { setJpegDpi } from './jpeg-dpi';
 
 export type TextVariables = Record<string, string>;
@@ -16,51 +18,97 @@ export function fillText(value: string, variables: TextVariables): string {
   return value.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key: string) => variables[key] ?? '');
 }
 
-/** Menggambar template ke kanvas. Tidak menyentuh DOM, jadi aman dijalankan di worker. */
+export interface Look {
+  variables?: TextVariables;
+  frame?: FrameId;
+  filter?: FilterId;
+  /** Tanda di foto terakhir untuk event gratis. */
+  watermark?: string | undefined;
+}
+
+/** Ukuran hasil gambar pada skala tertentu. Skala 1 adalah ukuran cetak. */
+export const scaledSize = (canvas: Template['canvas'], scale: number) => ({
+  width: Math.round(canvas.width * scale),
+  height: Math.round(canvas.height * scale),
+});
+
+/**
+ * Menggambar template ke kanvas seukuran `scaledSize`. Pratinjau memakai fungsi yang sama dengan
+ * skala lebih kecil. Tidak menyentuh DOM, jadi aman dijalankan di worker.
+ */
 export function drawTemplate(
   ctx: Context2D,
   template: Template,
   photos: readonly PhotoSource[],
-  variables: TextVariables = {},
+  { variables = {}, frame = 'polos', filter = 'warna', watermark }: Look = {},
+  scale = 1,
 ): void {
   if (photos.length !== template.slots.length) {
     throw new Error(`Butuh ${template.slots.length} foto, diterima ${photos.length}`);
   }
-  const { width, height, background } = template.canvas;
+  const { background, dpi } = template.canvas;
+  const size = scaledSize(template.canvas, scale);
+  const { width, height } = size;
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
+  paintFrame(ctx, frame, width, height, (dpi / 150) * scale);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
   template.slots.forEach((slot, i) => {
     const photo = photos[i];
     if (!photo) return;
-    const to = slotToPixels(slot, template.canvas);
+    const to = slotToPixels(slot, size);
     const from = coverCrop(photo, to);
     ctx.drawImage(photo, from.x, from.y, from.w, from.h, to.x, to.y, to.w, to.h);
+    if (filter !== 'warna') {
+      const pixels = ctx.getImageData(to.x, to.y, to.w, to.h);
+      applyFilter(pixels.data, filter);
+      ctx.putImageData(pixels, to.x, to.y);
+    }
   });
+
+  const last = template.slots.at(-1);
+  if (watermark && last) {
+    const slot = slotToPixels(last, size);
+    // Paling besar 0,19 inci, supaya tidak mendominasi kartu dengan satu foto besar.
+    const height = Math.min(Math.min(slot.w, slot.h) * 0.11, dpi * 0.19 * scale);
+    drawWatermark(ctx, watermark, slot, height);
+  }
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const text of template.texts) {
-    ctx.fillStyle = text.color;
-    ctx.font = `${FONT_WEIGHT[text.font]} ${text.size}px "${FONT_FAMILY[text.font]}", system-ui, sans-serif`;
+    ctx.fillStyle = FRAME_INK[frame] ?? text.color;
+    ctx.font = `${FONT_WEIGHT[text.font]} ${text.size * scale}px "${FONT_FAMILY[text.font]}", system-ui, sans-serif`;
     ctx.fillText(fillText(text.value, variables), text.x * width, text.y * height, width * 0.9);
   }
+}
+
+function drawWatermark(ctx: Context2D, value: string, slot: Rect, size: number): void {
+  ctx.font = `400 ${size}px "${FONT_FAMILY.display}", system-ui, sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'alphabetic';
+  const x = slot.x + slot.w - size * 0.5;
+  const y = slot.y + slot.h - size * 0.55;
+  ctx.fillStyle = 'rgb(0 0 0 / 0.45)';
+  ctx.fillText(value, x + size * 0.06, y + size * 0.06);
+  ctx.fillStyle = 'rgb(255 255 255 / 0.9)';
+  ctx.fillText(value, x, y);
 }
 
 /** Foto asli menjadi JPEG siap cetak pada DPI template. */
 export async function composeToJpeg(
   template: Template,
   photos: readonly Blob[],
-  variables: TextVariables = {},
+  look: Look = {},
 ): Promise<Blob> {
   const bitmaps: ImageBitmap[] = [];
   try {
     for (const photo of photos) bitmaps.push(await createImageBitmap(photo));
     const { width, height, dpi } = template.canvas;
     const raw = await render(width, height, (ctx) => {
-      drawTemplate(ctx, template, bitmaps, variables);
+      drawTemplate(ctx, template, bitmaps, look);
     });
     const bytes = setJpegDpi(new Uint8Array(await raw.arrayBuffer()), dpi);
     return new Blob([bytes], { type: 'image/jpeg' });
@@ -72,7 +120,7 @@ export async function composeToJpeg(
 async function render(width: number, height: number, draw: (ctx: Context2D) => void) {
   if (typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(width, height);
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
     if (!ctx) throw new Error('Kanvas 2D tidak tersedia');
     draw(ctx);
     return canvas.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY });
@@ -80,7 +128,7 @@ async function render(width: number, height: number, draw: (ctx: Context2D) => v
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   if (!ctx) throw new Error('Kanvas 2D tidak tersedia');
   draw(ctx);
   return new Promise<Blob>((resolve, reject) => {

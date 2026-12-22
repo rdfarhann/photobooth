@@ -1,44 +1,74 @@
 import { capturePhoto, CameraError } from '@photobooth/camera';
-import { strip4 } from '@photobooth/contracts';
+import { builtinLayouts, defaultTexts, type BoothConfig } from '@photobooth/contracts';
 import { slotToPixels } from '@photobooth/imaging';
 import { useMachine } from '@xstate/react';
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { fromPromise } from 'xstate';
-import { currentEvent } from '../booth-link/store';
+import { useBoothLink } from '../booth-link/store';
 import { CameraProblem } from '../camera-ui/CameraProblem';
 import { CameraStage } from '../camera-ui/CameraStage';
 import type { CameraState } from '../camera-ui/use-camera';
+import { lookOf } from '../edit/look';
 import { compose } from '../imaging-client/compose';
-import { sessionMachine, type Composed } from '../session-machine/session-machine';
-import { BRAND } from '../settings';
+import { setLanguage, useTexts } from '../lang';
+import {
+  sessionMachine,
+  type CaptureInput,
+  type Composed,
+  type ComposeInput,
+} from '../session-machine/session-machine';
+import { recount, resumed, safely, settle, store, useStorage } from '../session-store/booth-store';
+import { newSession, retentionDays, type BoothTemplate } from '../session-store/store';
+import { playShutter, playTick, wakeSound } from '../sound';
+import { EditScreen } from './EditScreen';
+import { InterruptedDialog } from './InterruptedDialog';
 import { OpeningScreen } from './OpeningScreen';
 import { ResultScreen } from './ResultScreen';
+import { SetupScreen } from './SetupScreen';
 import { useObjectUrl } from './use-object-url';
 
-const template = strip4;
-const firstSlot = template.slots[0];
-const slotSize = firstSlot && slotToPixels(firstSlot, template.canvas);
+const DEMO_RETAKES = 3;
+const demoTemplates: BoothTemplate[] = builtinLayouts.map(({ id, ...layout }) => ({
+  ...layout,
+  id,
+  texts: defaultTexts(id),
+}));
 
-/** Dibaca saat strip disusun, jadi perubahan nama event langsung terpakai. */
-const eventText = () => {
-  const event = currentEvent();
-  return {
-    'event.name': event?.name ?? BRAND,
-    'event.date': new Intl.DateTimeFormat('id-ID', {
-      dateStyle: 'long',
-      ...(event ? { timeZone: event.timezone } : {}),
-    }).format(event ? new Date(event.startsAt) : new Date()),
-  };
-};
+const templatesOf = (config: BoothConfig | null): BoothTemplate[] =>
+  config?.event
+    ? config.templates.map(({ id, version, name, layout, texts }) => ({
+        id,
+        version,
+        name,
+        canvas: layout.canvas,
+        slots: layout.slots,
+        texts,
+      }))
+    : demoTemplates;
 
 const boothMachine = sessionMachine.provide({
   actors: {
-    capture: fromPromise<Blob, { video: HTMLVideoElement | null }>(({ input }) =>
-      input.video ? capturePhoto(input.video) : Promise.reject(new CameraError('not-ready')),
-    ),
-    compose: fromPromise<Composed, { photos: Blob[] }>(({ input }) =>
-      compose(template, input.photos, eventText()),
-    ),
+    capture: fromPromise<Blob, CaptureInput>(async ({ input: { video, session, index } }) => {
+      if (!video) throw new CameraError('not-ready');
+      const photo = await capturePhoto(video);
+      if (session.eventId) await safely(() => store.savePhoto(session, index, photo));
+      return photo;
+    }),
+    compose: fromPromise<Composed, ComposeInput>(async ({ input: { session, photos } }) => {
+      const result = await compose(session.template, photos, lookOf(session));
+      if (session.eventId) await safely(() => store.complete(session, result.blob));
+      return result;
+    }),
+  },
+  actions: {
+    discard: ({ context: { session } }) => {
+      if (session?.eventId) void safely(() => store.discard(session.id));
+    },
+    saveLook: ({ context: { session } }) => {
+      if (session?.eventId) void safely(() => store.saveLook(session.id, session));
+    },
+    tick: playTick,
+    shutter: playShutter,
   },
 });
 
@@ -51,10 +81,11 @@ function Lamp({
   index: number;
   active: boolean;
 }) {
+  const t = useTexts();
   const url = useObjectUrl(photo);
   return (
     <li className="lamp" data-active={active}>
-      {url ? <img src={url} alt={`Foto ${index + 1}`} /> : index + 1}
+      {url ? <img src={url} alt={t.photo(index + 1)} /> : index + 1}
     </li>
   );
 }
@@ -65,33 +96,51 @@ interface Props {
 }
 
 export function SessionScreen({ camera, countdownSeconds }: Props) {
+  const t = useTexts();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [state, send] = useMachine(boothMachine, {
-    input: { shots: template.slots.length, countdownSeconds },
-  });
-  const { photos, result, remaining, shots } = state.context;
+  const { config } = useBoothLink();
+  const { interrupted } = useStorage();
+  const templates = useMemo(() => templatesOf(config), [config]);
+  const retakes = config?.event?.maxRetakes ?? DEMO_RETAKES;
+  const [state, send] = useMachine(boothMachine, { input: { countdownSeconds } });
+  const { photos, result, remaining, session, retakeIndex, retakesLeft, error } = state.context;
   const idle = state.matches('idle');
-  const done = state.matches('result');
-  const busy = !idle && !done && !state.matches('failed');
+  const inRoom = ['opening', 'countdown', 'capturing', 'captured', 'failed'].some((s) =>
+    state.matches(s as 'opening'),
+  );
+
+  useEffect(() => {
+    if (idle) void recount(config);
+  }, [idle, config]);
+  useEffect(() => {
+    if (camera.error) send({ type: 'CAMERA_LOST' });
+  }, [camera.error, send]);
 
   const reset = useCallback(() => {
     send({ type: 'RESET' });
+    setLanguage('id');
   }, [send]);
-  const start = () => {
-    send({ type: 'START', video: videoRef.current });
+  const agree = (template: BoothTemplate, galleryOptIn: boolean) => {
+    const next = newSession(config, template, galleryOptIn);
+    send({ type: 'AGREE', session: next, video: videoRef.current, retakes });
   };
-  // Kamera bermasalah di tengah sesi: buang sesi itu supaya tamu bisa langsung mulai lagi.
-  const recover = () => {
-    send({ type: 'CANCEL' });
-    reset();
-    camera.retry();
+  const resume = async () => {
+    if (!interrupted) return;
+    const saved = await store.photos(interrupted);
+    resumed();
+    const video = videoRef.current;
+    send({ type: 'RESUME', session: interrupted, photos: saved, video, retakes });
   };
 
+  const shots = session?.template.slots.length ?? 4;
+  const current = retakeIndex ?? Math.min(photos.length, shots - 1);
+  const slot = session?.template.slots[current];
+  const slotSize = slot && slotToPixels(slot, session.template.canvas);
   const half = Math.ceil(shots / 2);
   const lamps = (from: number, to: number) => (
     <ol className="lamps" start={from + 1}>
       {Array.from({ length: to - from }, (_, i) => from + i).map((i) => (
-        <Lamp key={i} index={i} photo={photos[i]} active={busy && i === photos.length} />
+        <Lamp key={i} index={i} photo={photos[i]} active={inRoom && i === current} />
       ))}
     </ol>
   );
@@ -99,9 +148,9 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
   return (
     <>
       {/* Bilik selalu terpasang di belakang layar lain, jadi kamera sudah siap saat tirai dibuka. */}
-      <div className="screen room" inert={idle || done}>
+      <div className="screen room" inert={!inRoom}>
         <p className="lens">
-          Lihat ke lensa <span aria-hidden="true" />
+          {t.lens} <span aria-hidden="true" />
         </p>
         <div className="room-row">
           {lamps(0, half)}
@@ -110,35 +159,41 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
             videoRef={videoRef}
             {...(slotSize ? { slotRatio: slotSize.w / slotSize.h } : {})}
           >
-            {busy && camera.error && <CameraProblem error={camera.error} onRetry={recover} />}
-            {!camera.error && state.matches('countdown') && remaining > 0 && (
+            {state.matches('countdown') && remaining > 0 && (
               <div className="countdown" key={remaining} aria-live="assertive">
                 {remaining}
               </div>
             )}
             {state.matches('captured') && <div className="flash" key={photos.length} />}
-            {state.matches('composing') && <div className="stage-message">Menyusun strip…</div>}
-            {state.matches('failed') && (
-              <div className="stage-message" role="alert">
-                {camera.error ? (
-                  <CameraProblem error={camera.error} onRetry={recover} />
-                ) : (
-                  <>
-                    <h2>Sesi terhenti</h2>
-                    <p>Foto terakhir gagal diproses. Pastikan gambar kamera muncul, lalu ulangi.</p>
-                    <button type="button" className="button" onClick={reset}>
-                      Ulangi
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
+            {state.matches('failed') &&
+              (camera.error ? (
+                <CameraProblem error={camera.error} onRetry={camera.retry} />
+              ) : (
+                <div className="stage-message" role="alert">
+                  <h2>{t.stopped}</h2>
+                  <p>{t.stoppedHelp}</p>
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={!camera.stream}
+                    onClick={() => {
+                      send({ type: 'RETRY' });
+                    }}
+                  >
+                    {t.resume}
+                  </button>
+                </div>
+              ))}
           </CameraStage>
           {lamps(half, shots)}
         </div>
         <div className="room-foot">
           <span>
-            {photos.length < shots ? `Foto ${photos.length + 1} dari ${shots}` : 'Selesai'}
+            {retakeIndex !== null
+              ? t.retaking(retakeIndex + 1)
+              : photos.length < shots
+                ? t.photoOf(photos.length + 1, shots)
+                : t.finished}
           </span>
           <button
             type="button"
@@ -147,7 +202,7 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
               send({ type: 'CANCEL' });
             }}
           >
-            Batal
+            {t.cancel}
           </button>
         </div>
       </div>
@@ -158,14 +213,67 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
           <div />
         </div>
       )}
-      {idle && <OpeningScreen camera={camera} onStart={start} />}
-      {done && result && (
+      {idle && (
+        <OpeningScreen
+          camera={camera}
+          hasTemplates={templates.length > 0}
+          onStart={() => {
+            wakeSound();
+            send({ type: 'START' });
+          }}
+        />
+      )}
+      {idle && interrupted && (
+        <InterruptedDialog
+          onResume={() => {
+            wakeSound();
+            void resume();
+          }}
+          onDecline={() => void settle(interrupted).then(() => recount(config))}
+        />
+      )}
+      {state.matches('setup') && (
+        <SetupScreen
+          templates={templates}
+          onAgree={agree}
+          onBack={() => {
+            send({ type: 'CANCEL' });
+          }}
+        />
+      )}
+      {(state.matches('editing') || state.matches('composing')) && session && (
+        <>
+          <EditScreen
+            session={session}
+            photos={photos}
+            retakesLeft={retakesLeft}
+            failed={error !== null}
+            onLook={(change) => {
+              send({ type: 'LOOK', ...change });
+            }}
+            onRetake={(index) => {
+              send({ type: 'RETAKE', index });
+            }}
+            onFinish={() => {
+              send({ type: 'FINISH' });
+            }}
+          />
+          {state.matches('composing') && (
+            <div className="screen wait" role="status">
+              {t.composing}
+            </div>
+          )}
+        </>
+      )}
+      {state.matches('result') && result && session && (
         <ResultScreen
           result={result}
+          canvas={session.template.canvas}
+          days={config ? retentionDays(config) : 0}
           onDone={reset}
           onAgain={() => {
-            reset();
-            start();
+            wakeSound();
+            agree(session.template, session.consent.galleryOptIn);
           }}
         />
       )}

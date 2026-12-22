@@ -62,6 +62,16 @@ test('layar booth', async ({ page }) => {
     { name: 'full-hd', width: 1920, height: 1080 },
   ];
   await visit(page, BOOTH, 'Siap bergaya?', 'booth-pembuka', sizes);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await page.getByRole('radio', { name: 'Kartu 1 foto' }).check();
+  await expectAccessible(page, 'susunan dan persetujuan');
+  await page.getByRole('button', { name: 'Setuju, mulai' }).click();
+  await expect(page.getByRole('heading', { name: 'Pilih frame' })).toBeVisible({ timeout: 20_000 });
+  await expectAccessible(page, 'pilih frame dan warna');
+  await page.getByRole('button', { name: 'Jadikan kartu' }).click();
+  await expect(page.getByRole('heading', { name: 'Ini kartu kalian!' })).toBeVisible();
+  await expectAccessible(page, 'hasil');
   await visit(page, `${BOOTH}/#hubungkan`, 'Hubungkan booth', 'booth-hubungkan', sizes);
   await visit(page, `${BOOTH}/#cek`, 'Cek perangkat', 'booth-cek', sizes);
 });

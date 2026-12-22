@@ -8,7 +8,7 @@ self.onmessage = async ({ data }: MessageEvent<ComposeRequest>) => {
   let response: ComposeResponse;
   try {
     await fontsReady;
-    const blob = await composeToJpeg(data.template, data.photos, data.variables);
+    const blob = await composeToJpeg(data.template, data.photos, data.look);
     response = { id: data.id, ok: true, blob };
   } catch (error) {
     response = { id: data.id, ok: false, message: String(error) };
