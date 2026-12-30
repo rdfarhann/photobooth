@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 — Phase 6: foto terkirim, QR, dan galeri
+
+- Layar hasil menampilkan kode QR. Tamu membuka foto di ponsel, menyimpan strip dan foto satuan, membagikan tautan, atau menghapusnya.
+- Booth mengirim foto sendiri di belakang layar. Bila internet putus, QR tetap tampil dan fotonya menyusul setelah tersambung lagi, juga setelah booth ditutup dan dibuka ulang.
+- Galeri bersama per event di halaman **Sesi**: tutup, dengan tautan, atau dengan kode. Isinya hanya foto yang diizinkan tamunya.
+- Frame sendiri: unggah PNG saat membuat template. Ukuran dan bagian transparannya diperiksa sebelum dikirim, dan booth menyimpannya untuk dipakai tanpa internet.
+- Penghapusan berlaku di semua tempat: server, penyimpanan, dan laptop booth. Foto yang masa simpannya habis dihapus otomatis.
+- Panel booth menampilkan jumlah kiriman yang menunggu. **Foto tersimpan** bisa menampilkan ulang QR.
+- Teks persetujuan menyebutkan bahwa foto disimpan secara online. Versinya sekarang `2027-01`.
+- `pnpm dev:hp` membuka galeri untuk HP di Wi-Fi yang sama. `pnpm r2:cek` menguji bucket Cloudflare R2.
+- Foto yang tersimpan dari versi 0.6 ikut dikirim saat booth pertama kali tersambung.
+- Dua migrasi baru: jalankan `pnpm db:migrate`.
+
 ## 0.6.1 — Halaman pemasaran
 
 - Landing page untuk mencari vendor uji coba, dengan booth contoh yang bisa dicoba langsung. Stripnya digambar oleh kode yang sama dengan booth.

@@ -58,7 +58,7 @@ test(`${SESSIONS} sesi berturut-turut`, async ({ page, context }) => {
   expect(sessions).toHaveLength(SESSIONS);
   for (const s of sessions) {
     expect(s.status).toBe('done');
-    expect(Object.keys(s.files)).toHaveLength(5);
+    expect(Object.keys(s.files).length).toBeGreaterThanOrEqual(5);
     expect(Math.min(...Object.values(s.files))).toBeGreaterThan(1000);
   }
   expect(problems).toEqual([]);

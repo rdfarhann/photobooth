@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { startReporting, useBoothLink } from './booth-link/store';
 import { useCamera } from './camera-ui/use-camera';
+import { fetchOverlays } from './edit/overlays';
 import { CheckScreen } from './screens/CheckScreen';
 import { NewPinScreen, PairScreen } from './screens/PairScreen';
 import { PhotosScreen } from './screens/PhotosScreen';
@@ -8,6 +9,7 @@ import { PanelScreen } from './screens/PanelScreen';
 import { PinGate } from './screens/PinGate';
 import { SessionScreen } from './screens/SessionScreen';
 import { pendingFiles, safely, store } from './session-store/booth-store';
+import { onOnline, retryRefused, startSync } from './sync/sync';
 import { loadCountdown, saveCountdown } from './settings';
 
 const PURGE_MS = 60 * 60_000;
@@ -24,9 +26,18 @@ export function App() {
     cameraReady.current = camera.stream !== null;
   }, [camera.stream]);
   useEffect(
-    () => startReporting({ cameraOk: () => cameraReady.current, pendingUploads: pendingFiles }),
+    () =>
+      startReporting({
+        cameraOk: () => cameraReady.current,
+        pendingUploads: pendingFiles,
+        onOnline: () => void onOnline(),
+      }),
     [],
   );
+  useEffect(startSync, []);
+  useEffect(() => {
+    if (config) void safely(() => fetchOverlays(store, config));
+  }, [config]);
   useEffect(() => {
     const timer = setInterval(() => void safely(() => store.purge()), PURGE_MS);
     return () => {
@@ -54,6 +65,7 @@ export function App() {
         initialCode={hash.split('=')[1] ?? ''}
         keepPin={unlocked}
         onPaired={() => {
+          void retryRefused();
           window.location.replace('#panel');
         }}
       />

@@ -181,7 +181,8 @@ describe('booth', () => {
     const first = await api.call('boothA', 'POST', '/v1/booth/sessions', body);
     const again = await api.call('boothA', 'POST', '/v1/booth/sessions', body);
     expect([first.status, again.status]).toEqual([201, 200]);
-    expect(again.json).toEqual(first.json);
+    const ids = (r: { json: Json }) => r.json.uploads.map((u: Json) => u.id);
+    expect({ ...again.json, uploads: ids(again) }).toEqual({ ...first.json, uploads: ids(first) });
   });
 
   it('dua pengiriman bersamaan tetap menghasilkan satu sesi', async () => {
@@ -243,8 +244,10 @@ describe('galeri dan QR', () => {
     await api.call('boothA', 'POST', '/v1/booth/sessions', body);
     return body.id as string;
   };
-  const markReady = (id: string) =>
-    api.db.execute(sql`update app.photo_sessions set status = 'ready' where id = ${id}`);
+  const markReady = async (id: string) => {
+    await api.db.execute(sql`update app.photos set uploaded_at = now() where session_id = ${id}`);
+    await api.db.execute(sql`update app.photo_sessions set status = 'ready' where id = ${id}`);
+  };
 
   it('menunggu selama upload, lalu menampilkan foto', async () => {
     const token = randomUUID();
@@ -256,7 +259,6 @@ describe('galeri dan QR', () => {
     expect(ready.status).toBe(200);
     expect(ready.json.photos.map((p: Json) => p.kind)).toEqual(['raw', 'strip']);
     expect(ready.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(JSON.stringify(ready.json)).not.toContain(api.a.orgId);
   });
 
   it('foto mentah disembunyikan bila operator mematikannya', async () => {

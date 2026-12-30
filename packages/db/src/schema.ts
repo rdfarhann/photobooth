@@ -456,16 +456,18 @@ export const deletionRequests = app.table(
   {
     sessionId: uuid('session_id').primaryKey(),
     orgId: orgId(),
-    requestedBy: text('requested_by', { enum: ['guest', 'operator'] }).notNull(),
+    requestedBy: text('requested_by', { enum: ['guest', 'operator', 'retention'] }).notNull(),
     reason: text('reason'),
     requestedAt: time('requested_at').notNull().defaultNow(),
+    /** File dihapus dua kali: segera, lalu setelah semua alamat unggah pasti kedaluwarsa. */
+    filesDeletedAt: time('files_deleted_at'),
     completedAt: time('completed_at'),
   },
   (t) => [
     index()
       .on(t.requestedAt)
       .where(sql`${t.completedAt} is null`),
-    check('deletion_requests_by', sql`${t.requestedBy} in ('guest', 'operator')`),
+    check('deletion_requests_by', sql`${t.requestedBy} in ('guest', 'operator', 'retention')`),
     foreignKey({
       name: 'deletion_requests_session',
       columns: [t.sessionId, t.orgId],

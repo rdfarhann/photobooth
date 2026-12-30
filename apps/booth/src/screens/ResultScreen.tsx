@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { useTexts } from '../lang';
 import { RESULT_SECONDS } from '../settings';
 import type { Composed } from '../session-machine/session-machine';
+import type { SessionRecord } from '../session-store/store';
+import { useDelivery, useGuestLink } from '../sync/delivery';
+import { QrCode } from './QrCode';
 import { useObjectUrl } from './use-object-url';
 
 const EXTRA_SECONDS = 30;
@@ -9,16 +12,17 @@ const EXTRA_SECONDS = 30;
 interface Props {
   result: Composed;
   canvas: { width: number; height: number };
-  /** Berapa hari operator masih menyimpan strip ini. Nol berarti langsung dihapus. */
-  days: number;
+  session: SessionRecord;
   onDone: () => void;
   onAgain: () => void;
 }
 
-export function ResultScreen({ result, canvas, days, onDone, onAgain }: Props) {
+export function ResultScreen({ result, canvas, session, onDone, onAgain }: Props) {
   const t = useTexts();
   const card = canvas.width / canvas.height > 0.5;
   const url = useObjectUrl(result.blob);
+  const link = useGuestLink(session);
+  const delivery = useDelivery(session.id);
   // Memakai batas waktu, bukan jumlah tick, supaya tidak molor saat tab melambat.
   const [deadline, setDeadline] = useState(() => performance.now() + RESULT_SECONDS * 1000);
   const [left, setLeft] = useState(RESULT_SECONDS);
@@ -53,15 +57,27 @@ export function ResultScreen({ result, canvas, days, onDone, onAgain }: Props) {
       <div className="result-side">
         <h1>{t.result(card)}</h1>
         <div className="ticket">
-          <p className="ticket-title">{t.save}</p>
-          <p>{t.saveHelp(days)}</p>
-          <a
-            className="button dark"
-            href={url}
-            download={`sawostudio-${card ? 'kartu' : 'strip'}.jpg`}
-          >
-            {t.download(card)}
-          </a>
+          {link ? (
+            <div className="scan">
+              <QrCode value={link} label={t.qrLabel} />
+              <div>
+                <p className="ticket-title">{t.scan}</p>
+                <p role="status">{t[delivery]}</p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="ticket-title">{t.save}</p>
+              <p>{t.saveHelp}</p>
+              <a
+                className="button dark"
+                href={url}
+                download={`sawostudio-${card ? 'kartu' : 'strip'}.jpg`}
+              >
+                {t.download(card)}
+              </a>
+            </>
+          )}
         </div>
         <div className="timer">
           <span>{t.backIn(left)}</span>

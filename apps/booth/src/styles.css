@@ -908,3 +908,34 @@ p {
     animation: none !important;
   }
 }
+
+/* QR */
+.qr {
+  display: block;
+  width: 15rem;
+  flex: none;
+}
+.scan {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+}
+.scan > div {
+  display: grid;
+  gap: 0.8rem;
+}
+.qr-dialog[open] {
+  display: grid;
+  justify-items: center;
+  gap: 1.2rem;
+  margin: auto;
+  padding: 2rem;
+  border: 0;
+  background: var(--paper);
+}
+.qr-dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+.qr-dialog .qr {
+  width: 22rem;
+}

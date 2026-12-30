@@ -13,9 +13,9 @@ const id = {
   chooseLayout: 'Pilih susunan foto',
   beforeStart: 'Sebelum mulai',
   consentKeep: (days: number) =>
-    `Foto disimpan penyelenggara event selama ${days} hari, lalu dihapus otomatis.`,
+    `Foto kalian disimpan secara online selama ${days} hari, lalu dihapus otomatis.`,
   consentHelp:
-    'Penyelenggara bisa membuka foto untuk membantu kalian. Minta operator kalau mau dihapus lebih cepat.',
+    'Kalian dapat kode QR untuk membuka atau menghapusnya dari HP. Yang bisa melihat hanya penyelenggara dan orang yang punya tautannya.',
   consentKids: 'Untuk anak-anak, minta izin orang tuanya dulu.',
   consentDemo: 'Booth ini belum terhubung ke event, jadi fotonya tidak disimpan.',
   gallery: 'Foto boleh tampil di galeri bersama event ini',
@@ -53,10 +53,14 @@ const id = {
   result: (card: boolean): string => (card ? 'Ini kartu kalian!' : 'Ini strip kalian!'),
   resultAlt: 'Hasil foto kalian',
   save: 'Simpan sebelum pergi',
-  saveHelp: (days: number) =>
-    days > 0
-      ? `Hasilnya siap cetak. Operator masih bisa membukanya sampai ${days} hari ke depan.`
-      : 'Hasilnya siap cetak. Setelah layar kembali ke awal, fotonya dihapus.',
+  saveHelp: 'Hasilnya siap cetak. Setelah layar kembali ke awal, fotonya dihapus.',
+  scan: 'Pindai untuk simpan ke HP',
+  qrLabel: 'Kode QR ke foto kalian',
+  sending: 'Foto sedang dikirim. QR-nya sudah bisa dipindai.',
+  sent: 'Foto sudah siap dibuka di HP.',
+  waiting:
+    'Internet booth sedang putus. Pindai dan simpan tautannya; fotonya muncul setelah tersambung lagi.',
+  notSent: 'Foto ini belum bisa dikirim. Minta bantuan operator untuk mengambilnya.',
   download: (card: boolean): string => (card ? 'Unduh kartu' : 'Unduh strip'),
   backIn: (s: number) => `Kembali ke awal dalam ${s} detik`,
   addTime: (s: number) => `Tambah ${s} detik`,
@@ -81,8 +85,9 @@ const en: Texts = {
   chooseLayout: 'Choose a layout',
   beforeStart: 'Before you start',
   consentKeep: (days) =>
-    `The event host keeps your photos for ${days} days, then they are deleted automatically.`,
-  consentHelp: 'The host can open your photos to help you. Ask the operator to delete them sooner.',
+    `Your photos are stored online for ${days} days, then they are deleted automatically.`,
+  consentHelp:
+    'You get a QR code to open or delete them on your phone. Only the host and people with your link can see them.',
   consentKids: 'For children, please ask their parents first.',
   consentDemo: 'This booth is not connected to an event, so photos are not saved.',
   gallery: 'My photos may appear in this event’s shared gallery',
@@ -120,10 +125,14 @@ const en: Texts = {
   result: (card) => (card ? 'Here is your card!' : 'Here is your strip!'),
   resultAlt: 'Your finished photos',
   save: 'Save it before you go',
-  saveHelp: (days) =>
-    days > 0
-      ? `It is ready to print. The operator can still open it for ${days} days.`
-      : 'It is ready to print. Photos are deleted when this screen closes.',
+  saveHelp: 'It is ready to print. It is deleted when the screen goes back to the start.',
+  scan: 'Scan to save it to your phone',
+  qrLabel: 'QR code to your photos',
+  sending: 'Your photos are being sent. You can scan the code now.',
+  sent: 'Your photos are ready to open on your phone.',
+  waiting:
+    'The booth is offline. Scan and keep the link; your photos appear once it is back online.',
+  notSent: 'These photos could not be sent. Please ask the operator for help.',
   download: (card) => (card ? 'Download card' : 'Download strip'),
   backIn: (s) => `Back to start in ${s} seconds`,
   addTime: (s) => `Add ${s} seconds`,

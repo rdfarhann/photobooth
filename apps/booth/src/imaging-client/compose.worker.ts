@@ -1,15 +1,19 @@
-import { composeToJpeg } from '@photobooth/imaging';
+import { composeToJpeg, resizeToWebp } from '@photobooth/imaging';
 import { loadFonts } from './fonts';
-import type { ComposeRequest, ComposeResponse } from './protocol';
+import type { ImagingRequest, ComposeResponse } from './protocol';
 
 const fontsReady = loadFonts((self as unknown as { fonts: FontFaceSet }).fonts);
 
-self.onmessage = async ({ data }: MessageEvent<ComposeRequest>) => {
+self.onmessage = async ({ data }: MessageEvent<ImagingRequest>) => {
   let response: ComposeResponse;
   try {
-    await fontsReady;
-    const blob = await composeToJpeg(data.template, data.photos, data.look);
-    response = { id: data.id, ok: true, blob };
+    if ('source' in data) {
+      response = { id: data.id, ok: true, blob: await resizeToWebp(data.source, data.maxWidth) };
+    } else {
+      await fontsReady;
+      const blob = await composeToJpeg(data.template, data.photos, data.look);
+      response = { id: data.id, ok: true, blob };
+    }
   } catch (error) {
     response = { id: data.id, ok: false, message: String(error) };
   }

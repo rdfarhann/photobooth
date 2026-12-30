@@ -1,6 +1,6 @@
 # sawostudio photobooth
 
-Photobooth berbasis browser yang ditujukan untuk event. Repo ini sudah menyelesaikan kode **Phase 5**: booth lengkap dengan mode offline, dashboard operator, galeri tamu, dan API. Foto masih tersimpan di laptop booth; pengiriman ke server dan QR dibuat di Phase 6.
+Photobooth berbasis browser yang ditujukan untuk event. Repo ini sudah menyelesaikan kode **Phase 6**: booth dengan mode offline, kode QR, galeri tamu, dashboard operator, dan API. Di laptop, foto disimpan di folder `apps/api/.data`; penyimpanan online dipasang di Phase 8.
 
 ## Menjalankan di Windows
 
@@ -38,6 +38,26 @@ Halaman masuk dashboard menampilkan tombol **Pemilik**, **Staf**, dan **Admin pl
 3. Buat PIN 4 sampai 6 angka, lalu klik **Mulai booth**.
 
 Untuk membuka pengaturan booth lagi, klik **Operator** di layar booth dan masukkan PIN. Bila lupa, buat kode baru lalu hubungkan ulang.
+
+### Membuka foto dari HP
+
+```bat
+pnpm dev:hp
+```
+
+Perintah ini sama dengan `pnpm dev`, tetapi kode QR-nya bisa dibuka HP yang memakai Wi-Fi yang sama. Bila Windows menampilkan pertanyaan Firewall untuk Node.js, izinkan hanya untuk **Private networks**. Bila HP tetap tidak bisa membuka, coba alamat lain yang ditampilkan perintah itu.
+
+Hanya halaman galeri yang terbuka ke Wi-Fi. Dashboard, booth, dan API tetap hanya bisa dibuka di laptop.
+
+### Memakai frame sendiri
+
+Di dashboard, buka event, pilih **Template**, lalu **Buat template** dan pilih file di **Frame sendiri**. Filenya harus PNG, paling besar 8 MB, dengan bagian foto transparan:
+
+| Susunan             | Ukuran             |
+| ------------------- | ------------------ |
+| Strip 3 atau 4 foto | 600 × 1800 piksel  |
+| Kartu 4 foto        | 1200 × 1800 piksel |
+| Kartu 1 foto        | 1800 × 1200 piksel |
 
 ### Mencoba tanpa internet
 
@@ -117,6 +137,35 @@ set DATABASE_URL=
 
 Jalankan lagi setiap kali ada versi baru. Migrasi yang sudah terpasang dilewati.
 
+## Menyiapkan Cloudflare R2
+
+Belum dibutuhkan selama aplikasi hanya dijalankan di laptop.
+
+1. Di dashboard Cloudflare, buka **Storage & databases > R2 > Overview** dan aktifkan R2.
+2. Buat bucket bernama `sawostudio-foto`. Biarkan akses publiknya mati.
+3. Di **Settings** bucket, tambahkan **CORS policy** ini:
+
+```json
+[
+  {
+    "AllowedOrigins": ["http://localhost:5173", "http://localhost:5174"],
+    "AllowedMethods": ["GET", "PUT"],
+    "AllowedHeaders": ["content-type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+4. Di **Settings** yang sama, buka **Object Lifecycle Rules > Add rule**. Buat aturan yang menghapus objek berawalan `org/` setelah 100 hari.
+5. Kembali ke halaman R2. Di **Account Details**, klik **Manage** di sebelah **API Tokens**, lalu **Create Account API token**. Pilih izin **Object Read & Write** dan batasi ke bucket ini. Secret Access Key hanya ditampilkan sekali.
+6. Isi kuncinya di laptop, lalu periksa. Jangan menulis kunci di berkas lain atau mengirimnya lewat chat.
+
+```bat
+copy apps\api\.env.example apps\api\.env
+notepad apps\api\.env
+pnpm r2:cek
+```
+
 ## Memeriksa webcam
 
 1. Klik **Cek perangkat** di kanan atas, pilih webcam, lalu klik **Periksa perangkat**.
@@ -131,17 +180,19 @@ Jalankan lagi setiap kali ada versi baru. Migrasi yang sudah terpasang dilewati.
 
 ## Perintah
 
-| Perintah             | Fungsi                                           |
-| -------------------- | ------------------------------------------------ |
-| `pnpm dev`           | Semua aplikasi dan API di laptop                 |
-| `pnpm dev:api`       | Hanya API                                        |
-| `pnpm preview:booth` | Booth versi build, untuk mencoba mode offline    |
-| `pnpm auth:cek`      | Menguji login Supabase terhadap API lokal        |
-| `pnpm db:migrate`    | Memasang skema ke `DATABASE_URL`                 |
-| `pnpm test`          | Unit test                                        |
-| `pnpm test:e2e`      | Uji alur dengan kamera palsu, butuh `pnpm build` |
-| `pnpm check`         | Semua pemeriksaan, sama dengan CI                |
-| `pnpm format`        | Merapikan kode                                   |
+| Perintah             | Fungsi                                              |
+| -------------------- | --------------------------------------------------- |
+| `pnpm dev`           | Semua aplikasi dan API di laptop                    |
+| `pnpm dev:hp`        | Sama, dan QR bisa dibuka dari HP di Wi-Fi yang sama |
+| `pnpm dev:api`       | Hanya API                                           |
+| `pnpm preview:booth` | Booth versi build, untuk mencoba mode offline       |
+| `pnpm auth:cek`      | Menguji login Supabase terhadap API lokal           |
+| `pnpm r2:cek`        | Menguji bucket Cloudflare R2                        |
+| `pnpm db:migrate`    | Memasang skema ke `DATABASE_URL`                    |
+| `pnpm test`          | Unit test                                           |
+| `pnpm test:e2e`      | Uji alur dengan kamera palsu, butuh `pnpm build`    |
+| `pnpm check`         | Semua pemeriksaan, sama dengan CI                   |
+| `pnpm format`        | Merapikan kode                                      |
 
 Sebelum E2E pertama, pasang Chromium untuk tes:
 

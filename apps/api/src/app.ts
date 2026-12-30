@@ -4,6 +4,7 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { ApiError } from './http/errors';
 import type { Authenticate } from './http/identity';
+import type { Storage } from './storage/storage';
 import type { RateLimit } from './http/rate-limit';
 import { createRouter } from './http/router';
 import { boothRoutes } from './modules/booth';
@@ -11,12 +12,17 @@ import { eventRoutes } from './modules/events';
 import { galleryRoutes } from './modules/gallery';
 import { identityRoutes } from './modules/identity';
 import { pairingRoutes } from './modules/pairing';
+import { frameRoutes } from './modules/files';
+import { sharedGalleryRoutes } from './modules/shared-gallery';
 import { templateRoutes } from './modules/templates';
 
 export interface Dependencies {
   db: Database;
   authenticate: Authenticate;
   pairingLimit: RateLimit;
+  guessLimit: RateLimit;
+  storage: Storage;
+  galleryUrl: string;
   /** Menerima kesalahan tak terduga. Jangan mencatat token atau isi permintaan. */
   report?: (error: unknown, requestId: string) => void;
 }
@@ -27,6 +33,9 @@ export function createApp({
   db,
   authenticate,
   pairingLimit,
+  guessLimit,
+  storage,
+  galleryUrl,
   report = defaultReport,
 }: Dependencies) {
   const app = createRouter();
@@ -38,9 +47,14 @@ export function createApp({
     c.header('X-Request-Id', requestId);
     c.set('db', db);
     c.set('pairingLimit', pairingLimit);
+    c.set('guessLimit', guessLimit);
+    c.set('storage', storage);
+    c.set('galleryUrl', galleryUrl);
     await next();
   });
+  // File foto tidak lewat sini, jadi batasnya hanya untuk data API.
   app.use(
+    '/v1/*',
     bodyLimit({
       maxSize: MAX_BODY,
       onError: () => {
@@ -58,6 +72,8 @@ export function createApp({
   app.route('/', eventRoutes);
   app.route('/', pairingRoutes);
   app.route('/', templateRoutes);
+  app.route('/', frameRoutes);
+  app.route('/', sharedGalleryRoutes);
   app.route('/', boothRoutes);
   app.route('/', galleryRoutes);
 
@@ -74,7 +90,7 @@ export function createApp({
   });
   app.doc31('/openapi.json', {
     openapi: '3.1.0',
-    info: { title: 'sawostudio API', version: '0.2.0' },
+    info: { title: 'sawostudio API', version: '0.3.0' },
   });
 
   app.notFound((c) =>

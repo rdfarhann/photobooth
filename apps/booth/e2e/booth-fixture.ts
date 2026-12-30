@@ -24,14 +24,21 @@ export const linkedConfig = (changes: Partial<BoothConfig['limits']> = {}): Boot
     version: 1,
     layout,
     texts: defaultTexts(layout.id),
+    frame: null,
   })),
   limits: { maxSessions: null, sessionsUsed: 0, watermark: false, ...changes },
+  galleryUrl: 'https://foto.contoh.test',
 });
 
 /** Booth yang sudah terhubung, dengan server tiruan. PIN: 2468. */
 export async function linkBooth(context: BrowserContext, config = linkedConfig()) {
   await context.route('**/v1/booth/config', (route) => route.fulfill({ json: config }));
   await context.route('**/v1/booth/heartbeat', (route) => route.fulfill({ status: 204 }));
+  await context.route('**/v1/booth/deletions', (route) =>
+    route.fulfill({ json: { sessionIds: [] } }),
+  );
+  // Pengiriman diuji lengkap bersama API sungguhan di tes dashboard; di sini server selalu sibuk.
+  await context.route('**/v1/booth/sessions', (route) => route.fulfill({ status: 503 }));
   await context.addInitScript(
     (saved) => {
       if (localStorage.getItem('booth.link')) return;

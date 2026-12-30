@@ -121,3 +121,28 @@ export async function activateEvent(
   );
   return row?.result as ActivationResult;
 }
+
+/** Null bila galerinya tidak ada atau ditutup. */
+export async function resolveGallery(tx: Transaction, slug: string) {
+  const [row] = await rows(tx, sql`select * from app.resolve_gallery(${slug})`);
+  return row
+    ? {
+        orgId: String(row.org_id),
+        eventId: String(row.event_id),
+        passcodeHash: row.passcode_hash === null ? null : String(row.passcode_hash),
+      }
+    : null;
+}
+
+/** Sesi yang filenya harus dihapus sekarang, termasuk yang masa simpannya baru habis. */
+export async function claimCleanup(tx: Transaction, limit: number) {
+  const found = await rows(tx, sql`select * from app.claim_cleanup(${limit}::int)`);
+  return found.map((r) => ({
+    sessionId: String(r.session_id),
+    storageKeys: r.storage_keys as string[],
+  }));
+}
+
+export async function finishCleanup(tx: Transaction, sessionId: string): Promise<void> {
+  await tx.execute(sql`select app.finish_cleanup(${sessionId}::uuid)`);
+}

@@ -2,7 +2,9 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-const proxy = { '/v1': process.env.API_URL ?? 'http://127.0.0.1:8787' };
+const api = process.env.API_URL ?? 'http://127.0.0.1:8787';
+// `/dev-files` adalah pengganti R2 di laptop.
+const proxy = { '/v1': api, '/dev-files': api };
 
 export default defineConfig({
   plugins: [
@@ -13,7 +15,7 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        navigateFallbackDenylist: [/^\/v1\//],
+        navigateFallbackDenylist: [/^\/v1\//, /^\/dev-files\//],
       },
       manifest: {
         name: 'sawostudio booth',

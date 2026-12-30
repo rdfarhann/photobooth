@@ -36,6 +36,20 @@
       "when": 1797928551692,
       "tag": "0004_dua_langkah_dan_aktivasi",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798612274632,
+      "tag": "0005_penghapusan_file",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798612275349,
+      "tag": "0006_fungsi_file_dan_galeri",
+      "breakpoints": true
     }
   ]
 }

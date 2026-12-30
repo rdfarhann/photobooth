@@ -1,13 +1,14 @@
 {
   "name": "photobooth",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.7.0",
   "type": "module",
   "engines": {
     "node": ">=22.12"
   },
   "scripts": {
     "dev": "pnpm -r --parallel --filter \"./apps/*\" dev",
+    "dev:hp": "node scripts/dev-hp.mjs",
     "build": "pnpm --filter \"./apps/*\" build",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
@@ -18,7 +19,8 @@
     "dev:api": "pnpm --filter @photobooth/api dev",
     "preview:booth": "pnpm --filter @photobooth/booth build && pnpm --filter @photobooth/booth preview",
     "auth:cek": "pnpm --filter @photobooth/api auth:cek",
-    "db:migrate": "pnpm --filter @photobooth/db migrate"
+    "db:migrate": "pnpm --filter @photobooth/db migrate",
+    "r2:cek": "pnpm --filter @photobooth/api r2:cek"
   },
   "packageManager": "pnpm@10.28.0",
   "devDependencies": {

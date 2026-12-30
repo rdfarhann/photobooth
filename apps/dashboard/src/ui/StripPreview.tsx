@@ -7,10 +7,11 @@ interface Props {
   texts: TemplateText[];
   eventName: string;
   eventDate: string;
+  frameUrl?: string | undefined;
 }
 
 /** Digambar dari data yang sama dengan komposisi foto, jadi susunannya persis hasil cetak. Nama templatenya selalu tertulis di samping. */
-export function StripPreview({ layout, texts, eventName, eventDate }: Props) {
+export function StripPreview({ layout, texts, eventName, eventDate, frameUrl }: Props) {
   const { width, height, background } = layout.canvas;
   const fill = (value: string) =>
     value
@@ -32,6 +33,9 @@ export function StripPreview({ layout, texts, eventName, eventDate }: Props) {
           </svg>
         );
       })}
+      {frameUrl && (
+        <image href={frameUrl} width={width} height={height} preserveAspectRatio="none" />
+      )}
       {texts.map((text, i) => {
         const value = fill(text.value);
         const max = width * 0.9;

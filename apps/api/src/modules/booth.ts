@@ -1,20 +1,45 @@
 import { createRoute } from '@hono/zod-openapi';
 import {
+  acceptedSchema,
   boothConfigSchema,
+  boothDeletionsSchema,
+  completedSessionSchema,
+  completeSessionSchema,
   createdSessionSchema,
   createSessionSchema,
   FREE_PLAN,
   heartbeatSchema,
   type CreateSession,
 } from '@photobooth/contracts';
-import { schema, withOrg, type Transaction, and, eq, count } from '@photobooth/db';
+import {
+  schema,
+  withOrg,
+  type Transaction,
+  and,
+  eq,
+  count,
+  desc,
+  inArray,
+  isNull,
+} from '@photobooth/db';
 import { conflict, notFound } from '../http/errors';
 import { boothsOnly } from '../http/access';
-import { body, createRouter, errors, ok } from '../http/router';
+import { body, createRouter, errors, idParam, ok } from '../http/router';
+import { sniffImage } from '../storage/storage';
 import { presentEvent } from './events';
-import { eventTemplateList } from './templates';
+import { requestDeletion } from './gallery';
+import { eventTemplateList, withFrameUrls } from './templates';
 
-const { booths, eventBooths, events, eventTemplates, photos, photoSessions, qrAccess } = schema;
+const {
+  booths,
+  deletionRequests,
+  eventBooths,
+  events,
+  eventTemplates,
+  photos,
+  photoSessions,
+  qrAccess,
+} = schema;
 
 const DAY = 86_400_000;
 /** Booth boleh mengirim sesi yang tertahan sampai 7 hari setelah event berakhir. */
@@ -35,11 +60,9 @@ export function expiryOf(capturedAt: Date, retentionDays: number, now: Date): Da
   return new Date(base + retentionDays * DAY);
 }
 
-const presentSession = (s: typeof photoSessions.$inferSelect) => ({
-  id: s.id,
-  status: s.status,
-  expiresAt: s.expiresAt.toISOString(),
-});
+/** Foto satuan boleh menyusul; tamu sudah bisa membuka galerinya begitu file lain diterima. */
+const isReady = (files: { kind: string; uploadedAt: Date | null }[]) =>
+  files.every((f) => f.kind === 'raw' || f.uploadedAt !== null);
 
 /** Pengiriman ulang yang isinya sama mengembalikan sesi yang sudah ada. */
 async function findRepeat(
@@ -97,7 +120,8 @@ export const boothRoutes = createRouter()
           },
         };
       });
-      return c.json(config, 200);
+      const templates = await withFrameUrls(c.var.storage, config.templates);
+      return c.json({ ...config, templates, galleryUrl: c.var.galleryUrl }, 200);
     },
   )
   .openapi(
@@ -229,6 +253,130 @@ export const boothRoutes = createRouter()
         }
         return { session, created: true };
       });
-      return c.json(presentSession(result.session), result.created ? 201 : 200);
+
+      const { id, status, expiresAt } = result.session;
+      const receiving = status === 'uploading' || status === 'ready';
+      const waiting = receiving
+        ? await withOrg(c.var.db, orgId, (tx) =>
+            tx
+              .select()
+              .from(photos)
+              .where(and(eq(photos.sessionId, id), isNull(photos.uploadedAt))),
+          )
+        : [];
+      const uploads = await Promise.all(
+        waiting.map(async ({ id: fileId, contentType, bytes, storageKey }) => ({
+          id: fileId,
+          ...(await c.var.storage.uploadUrl(storageKey, { contentType, bytes })),
+        })),
+      );
+      return c.json(
+        { id, status, expiresAt: expiresAt.toISOString(), uploads },
+        result.created ? 201 : 200,
+      );
+    },
+  )
+  .openapi(
+    createRoute({
+      ...common,
+      method: 'post',
+      path: '/v1/booth/sessions/{id}/complete',
+      summary: 'Periksa file yang sudah dikirim',
+      description:
+        'Boleh dipanggil berkali-kali. File yang belum ada atau isinya tidak cocok tidak ikut di `received`.',
+      request: { params: idParam, body: body(completeSessionSchema) },
+      responses: { 200: ok(completedSessionSchema), ...errors(400, 401, 403, 404, 422) },
+    }),
+    async (c) => {
+      const { orgId, boothId } = c.var.booth;
+      const { id } = c.req.valid('param');
+      const asked = c.req.valid('json').files;
+      const own = and(eq(photoSessions.id, id), eq(photoSessions.boothId, boothId));
+
+      const files = await withOrg(c.var.db, orgId, async (tx) => {
+        const [session] = await tx.select().from(photoSessions).where(own);
+        if (!session) throw notFound('Sesi');
+        return tx.select().from(photos).where(eq(photos.sessionId, id));
+      });
+      const checked = await Promise.all(
+        files
+          .filter((f) => asked.includes(f.id) && !f.uploadedAt)
+          .map(async (f) => {
+            const stored = await c.var.storage.inspect(f.storageKey);
+            const valid = stored?.bytes === f.bytes && sniffImage(stored.head) === f.contentType;
+            return valid ? [f.id] : [];
+          }),
+      );
+      const arrived = checked.flat();
+
+      const result = await withOrg(c.var.db, orgId, async (tx) => {
+        // Dikunci supaya permintaan hapus yang datang bersamaan tidak tertimpa menjadi `ready`.
+        const [session] = await tx.select().from(photoSessions).where(own).for('update');
+        if (!session) throw notFound('Sesi');
+        if (session.status !== 'uploading' && session.status !== 'ready') {
+          return { status: session.status, received: [] };
+        }
+        if (arrived.length > 0) {
+          await tx
+            .update(photos)
+            .set({ uploadedAt: new Date() })
+            .where(and(eq(photos.sessionId, id), inArray(photos.id, arrived)));
+        }
+        const now = await tx.select().from(photos).where(eq(photos.sessionId, id));
+        const ready = session.status === 'ready' || isReady(now);
+        if (ready && session.status === 'uploading') {
+          await tx.update(photoSessions).set({ status: 'ready' }).where(own);
+        }
+        return {
+          status: ready ? ('ready' as const) : ('uploading' as const),
+          received: now.filter((f) => f.uploadedAt).map((f) => f.id),
+        };
+      });
+      return c.json(result, 200);
+    },
+  )
+  .openapi(
+    createRoute({
+      ...common,
+      method: 'get',
+      path: '/v1/booth/deletions',
+      summary: 'Sesi booth ini yang sudah dihapus, supaya salinan di laptop ikut dihapus',
+      responses: { 200: ok(boothDeletionsSchema), ...errors(401, 403) },
+    }),
+    async (c) => {
+      const { orgId, boothId } = c.var.booth;
+      const rows = await withOrg(c.var.db, orgId, (tx) =>
+        tx
+          .select({ id: photoSessions.id })
+          .from(photoSessions)
+          .innerJoin(deletionRequests, eq(deletionRequests.sessionId, photoSessions.id))
+          .where(eq(photoSessions.boothId, boothId))
+          .orderBy(desc(deletionRequests.requestedAt))
+          .limit(500),
+      );
+      return c.json({ sessionIds: rows.map((r) => r.id) }, 200);
+    },
+  )
+  .openapi(
+    createRoute({
+      ...common,
+      method: 'post',
+      path: '/v1/booth/sessions/{id}/deletion',
+      summary: 'Operator menghapus sesi dari panel booth',
+      request: { params: idParam },
+      responses: { 202: ok(acceptedSchema, 'Dijadwalkan'), ...errors(401, 403, 404, 422) },
+    }),
+    async (c) => {
+      const { booth } = c.var;
+      const { id } = c.req.valid('param');
+      await withOrg(c.var.db, booth.orgId, async (tx) => {
+        const [own] = await tx
+          .select({ id: photoSessions.id })
+          .from(photoSessions)
+          .where(and(eq(photoSessions.id, id), eq(photoSessions.boothId, booth.boothId)));
+        if (!own) throw notFound('Sesi');
+        await requestDeletion(tx, booth.orgId, id, booth);
+      });
+      return c.json({ status: 'deleting' as const }, 202);
     },
   );

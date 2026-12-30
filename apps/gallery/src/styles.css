@@ -136,3 +136,101 @@ dialog[open] {
 dialog::backdrop {
   background: rgb(12 28 25 / 0.7);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+a.button {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+section {
+  display: grid;
+  gap: 0.9rem;
+  justify-self: stretch;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.singles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 1rem;
+}
+.singles li {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+}
+.singles img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.singles a {
+  padding: 0.3rem 0;
+}
+form {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+}
+label {
+  font-weight: 700;
+}
+input {
+  width: 14rem;
+  max-width: 100%;
+  min-height: 3.2rem;
+  padding: 0 1rem;
+  border: 2px solid var(--deep);
+  border-radius: 4px;
+  font: 700 1.3rem var(--body);
+  text-transform: uppercase;
+  background: var(--paper);
+  color: inherit;
+}
+
+/* Galeri bersama: strip dijepit berjajar, tingginya mengikuti bentuk aslinya. */
+main[data-wide='true'] {
+  max-width: 68rem;
+}
+.wall {
+  justify-self: stretch;
+  columns: 9rem;
+  column-gap: 0.9rem;
+}
+.wall li {
+  break-inside: avoid;
+  margin-bottom: 0.9rem;
+}
+.wall button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.wall img {
+  display: block;
+  width: 100%;
+  box-shadow: 0 0.3rem 0.8rem rgb(0 0 0 / 0.3);
+}
+.viewer {
+  width: fit-content;
+  max-width: calc(100vw - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+}
+.viewer[open] {
+  justify-items: center;
+}
+.viewer img {
+  max-width: 100%;
+  max-height: calc(100dvh - 9rem);
+}

@@ -3,6 +3,7 @@ import type {
   Booth,
   CreatedInvitation,
   Event,
+  EventGallery,
   Invitation,
   Me,
   Member,
@@ -55,6 +56,9 @@ export const queryClient = new QueryClient({
   },
 });
 
+/** Alamat gambar berlaku 10 menit, jadi datanya diperbarui sebelum habis. */
+const RENEW_MS = 5 * 60_000;
+
 export const queries = {
   me: queryOptions({ queryKey: ['me'], queryFn: () => api<Me>('GET', '/v1/me') }),
   events: infiniteQueryOptions({
@@ -69,6 +73,7 @@ export const queries = {
   templates: queryOptions({
     queryKey: ['templates'],
     queryFn: () => api<SavedTemplate[]>('GET', '/v1/templates'),
+    refetchInterval: RENEW_MS,
   }),
   booths: (eventId: string) =>
     queryOptions({
@@ -86,6 +91,12 @@ export const queries = {
         ),
       initialPageParam: '',
       getNextPageParam: (last) => last.nextCursor,
+      refetchInterval: RENEW_MS,
+    }),
+  gallery: (eventId: string) =>
+    queryOptions({
+      queryKey: ['event', eventId, 'gallery'],
+      queryFn: () => api<EventGallery | null>('GET', `/v1/events/${eventId}/gallery`),
     }),
   members: queryOptions({
     queryKey: ['members'],

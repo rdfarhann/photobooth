@@ -726,3 +726,42 @@ code {
     margin-top: 0;
   }
 }
+
+.thumb {
+  display: inline-block;
+}
+.thumb img {
+  display: block;
+  height: 4.5rem;
+  max-width: 5rem;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.3);
+}
+.choices {
+  display: grid;
+  gap: 0.7rem;
+}
+.choices label,
+.check-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+.choices input,
+.check-line input {
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin: 0.1rem 0 0;
+  accent-color: var(--velvet);
+}
+.gallery-code {
+  font: 400 1.5rem var(--display);
+  letter-spacing: 0.06em;
+}
+.columns[hidden] {
+  display: none;
+}
+
+input[type='file'] {
+  padding-block: 0.6rem;
+}

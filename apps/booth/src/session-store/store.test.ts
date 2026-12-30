@@ -1,4 +1,5 @@
 import { strip4 } from '@photobooth/contracts';
+import Dexie from 'dexie';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { newSession, SessionStore, type SessionRecord } from './store';
@@ -19,6 +20,26 @@ beforeEach(() => {
 });
 
 describe('SessionStore', () => {
+  it('foto dari versi 0.6 tetap ada dan ikut dikirim', async () => {
+    const old = new Dexie('uji', { indexedDB, IDBKeyRange });
+    old.version(1).stores({
+      sessions: 'id, eventId, status, capturedAt, expiresAt',
+      files: '[sessionId+name], sessionId',
+    });
+    const done = session({ status: 'done' });
+    await old.table('sessions').bulkAdd([done, session({ status: 'shooting' })]);
+    await old
+      .table('files')
+      .add({ sessionId: done.id, name: 'strip', id: 'f', blob: photo('strip lama') });
+    old.close();
+
+    const store = open();
+    expect((await store.nextUpload())?.id).toBe(done.id);
+    expect(await (await store.strip(done.id))?.text()).toBe('strip lama');
+    expect(await store.unfinished()).toHaveLength(1);
+    expect(await store.pendingFiles()).toBe(1);
+  });
+
   it('foto yang tersimpan masih ada setelah aplikasi dibuka ulang', async () => {
     const s = session();
     const first = open();

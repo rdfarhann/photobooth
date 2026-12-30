@@ -13,7 +13,4 @@ Status: diterima, 22 Desember 2026
 | Sesi yang dihapus tetap dihitung ke jatah event gratis                  | Menghapus foto tidak boleh mengembalikan jatah                                         |
 | Mode coba tidak menyimpan foto                                          | Tanpa event tidak ada masa simpan dan tidak ada yang bertanggung jawab atas fotonya    |
 
-## Belum dikerjakan
-
-- Pengiriman foto ke server, QR, dan galeri: Phase 6. Token QR setiap sesi sudah dibuat dan disimpan di laptop.
-- Unggah frame sendiri: Phase 6, bersama penyimpanan R2.
+Pengiriman foto, QR, dan frame sendiri dicatat di [ADR 0006](0006-penyimpanan-dan-pengiriman-foto.md).

@@ -1,7 +1,9 @@
 import type { Template } from '@photobooth/contracts';
-import { composeToJpeg, type Look } from '@photobooth/imaging';
+import { composeToJpeg, resizeToWebp, type Look } from '@photobooth/imaging';
 import { loadFonts } from './fonts';
-import type { ComposeRequest, ComposeResponse } from './protocol';
+import type { ComposeResponse, ImagingRequest } from './protocol';
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 interface Pending {
   resolve: (blob: Blob) => void;
@@ -36,6 +38,17 @@ function getWorker(): Worker {
   return worker;
 }
 
+const run = (request: DistributiveOmit<ImagingRequest, 'id'>) =>
+  new Promise<Blob>((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    getWorker().postMessage({ ...request, id });
+  });
+
+/** Versi kecil untuk galeri. */
+export const shrink = (source: Blob, maxWidth: number): Promise<Blob> =>
+  usesWorker() ? run({ source, maxWidth }) : resizeToWebp(source, maxWidth);
+
 /** Menyusun strip di worker, atau di thread utama bila browser tidak mendukung. */
 export async function compose(
   template: Template,
@@ -44,11 +57,7 @@ export async function compose(
 ): Promise<{ blob: Blob; ms: number }> {
   const start = performance.now();
   const blob = usesWorker()
-    ? await new Promise<Blob>((resolve, reject) => {
-        const request: ComposeRequest = { id: nextId++, template, photos, look };
-        pending.set(request.id, { resolve, reject });
-        getWorker().postMessage(request);
-      })
+    ? await run({ template, photos, look })
     : await loadFonts(document.fonts).then(() => composeToJpeg(template, photos, look));
   return { blob, ms: performance.now() - start };
 }

@@ -7,6 +7,7 @@ import { generateKeyPair, SignJWT } from 'jose';
 import { expect } from 'vitest';
 import { createApp } from '../src/app';
 import { createAuthenticator } from '../src/auth/authenticator';
+import { createLocalStorage } from '../src/storage/local';
 import { createSupabaseVerifier } from '../src/auth/supabase-jwt';
 
 export const PROJECT = 'https://proyek-uji.supabase.co';
@@ -74,6 +75,8 @@ export async function startApi() {
   };
   const reported: unknown[] = [];
   let pairingAllowed = true;
+  let guessAllowed = true;
+  const files = createLocalStorage();
   const app = createApp({
     db,
     authenticate: createAuthenticator(
@@ -81,8 +84,12 @@ export async function startApi() {
       createSupabaseVerifier(PROJECT, () => Promise.resolve(publicKey)),
     ),
     pairingLimit: () => Promise.resolve(pairingAllowed),
+    guessLimit: () => Promise.resolve(guessAllowed),
+    storage: files.storage,
+    galleryUrl: 'https://foto.contoh.test',
     report: (error) => reported.push(error),
   });
+  app.route('/', files.routes);
 
   const contract = (await (await app.request('/openapi.json')).json()) as Contract;
   const ajv = new Ajv2020({ strict: false, allErrors: true });
@@ -145,6 +152,10 @@ export async function startApi() {
     tokens,
     signJwt,
     addUser,
+    storage: files.storage,
+    allowGuess: (allowed: boolean) => {
+      guessAllowed = allowed;
+    },
     allowPairing: (allowed: boolean) => {
       pairingAllowed = allowed;
     },
@@ -153,6 +164,27 @@ export async function startApi() {
 export type Api = Awaited<ReturnType<typeof startApi>>;
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('base64url');
+
+/** File seberat foto sungguhan yang isinya benar-benar dikenali sebagai JPEG atau WebP. */
+export function fileOf(kind: string, slotIndex?: number, size = 1_500_000) {
+  const webp = kind === 'web' || kind === 'thumb';
+  const start = webp ? 'RIFF\0\0\0\0WEBP' : '\xff\xd8\xff\xe0';
+  const bytes = Buffer.concat([
+    Buffer.from(start, 'latin1'),
+    Buffer.from(randomUUID()),
+    Buffer.alloc(size),
+  ]);
+  return {
+    bytes,
+    entry: {
+      id: randomUUID(),
+      kind,
+      ...(slotIndex === undefined ? {} : { slotIndex }),
+      bytes: bytes.length,
+      contentType: webp ? 'image/webp' : 'image/jpeg',
+    },
+  };
+}
 
 export function sessionBody(t: Tenant, changes: Json = {}): Json {
   return {
@@ -163,10 +195,7 @@ export function sessionBody(t: Tenant, changes: Json = {}): Json {
     capturedAt: new Date().toISOString(),
     consent: { version: '2027-01', galleryOptIn: false },
     qrTokenHash: hashToken(randomUUID()),
-    files: [
-      { id: randomUUID(), kind: 'raw', slotIndex: 0, bytes: 700_000, contentType: 'image/jpeg' },
-      { id: randomUUID(), kind: 'strip', bytes: 1_400_000, contentType: 'image/jpeg' },
-    ],
+    files: [fileOf('raw', 0).entry, fileOf('strip').entry],
     ...changes,
   };
 }

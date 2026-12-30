@@ -3,6 +3,7 @@ import { errorSchema } from '@photobooth/contracts';
 import type { Database } from '@photobooth/db';
 import { ApiError } from './errors';
 import type { Booth, Identity, Operator, User } from './identity';
+import type { Storage } from '../storage/storage';
 import type { RateLimit } from './rate-limit';
 
 export interface AppEnv {
@@ -11,6 +12,11 @@ export interface AppEnv {
     identity: Identity | null;
     requestId: string;
     pairingLimit: RateLimit;
+    /** Batas tebakan tautan dan kode galeri yang salah. */
+    guessLimit: RateLimit;
+    storage: Storage;
+    /** Awal alamat galeri tamu, tanpa garis miring di akhir. */
+    galleryUrl: string;
     // Diisi penjaga di access.ts.
     user: User;
     operator: Operator;

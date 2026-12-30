@@ -3,6 +3,7 @@ import { slotToPixels } from '@photobooth/imaging';
 import { useEffect, useMemo, useState } from 'react';
 import { useBoothLink } from '../booth-link/store';
 import { eventVariables } from '../edit/look';
+import { overlayOf } from '../edit/overlays';
 import { PreviewCanvas } from '../edit/PreviewCanvas';
 import { useTexts } from '../lang';
 import { retentionDays, type BoothTemplate } from '../session-store/store';
@@ -51,7 +52,12 @@ export function SetupScreen({ templates, onAgree, onBack }: Props) {
   const [chosen, setChosen] = useState(templates[0]?.id);
   const [optIn, setOptIn] = useState(false);
   const samples = useSamplePhotos();
-  const look = useMemo(() => ({ variables: eventVariables() }), []);
+  const looks = useMemo(() => {
+    const variables = eventVariables();
+    return new Map(
+      templates.map(({ id, overlayId }) => [id, { variables, overlay: overlayOf(overlayId) }]),
+    );
+  }, [templates]);
   const template = templates.find((x) => x.id === chosen);
 
   return (
@@ -78,7 +84,7 @@ export function SetupScreen({ templates, onAgree, onBack }: Props) {
                     ? item.slots.map((_, i) => samples[i % 4]).filter((b) => b !== undefined)
                     : []
                 }
-                look={look}
+                look={looks.get(item.id) ?? {}}
                 box={{ width: 9.4, height: 19 }}
               />
               <span>{item.name}</span>

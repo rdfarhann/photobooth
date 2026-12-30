@@ -1,14 +1,28 @@
 import { ApiError, createApi } from '@photobooth/api-client';
 import type { GuestSession } from '@photobooth/contracts';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Frame, longDate } from './Frame';
+import { SharedGallery } from './SharedGallery';
 
 const api = createApi();
 const RETRY_MS = 5_000;
+/** Alamat unduh berlaku 10 menit, jadi diperbarui sebelum habis. */
+const RENEW_MS = 8 * 60_000;
 
 type State =
   | { status: 'loading' | 'processing' | 'missing' | 'deleted' }
   | { status: 'problem'; message: string }
   | { status: 'ready'; session: GuestSession };
+
+/** Gambar yang sudah tampil memakai alamat lamanya, supaya tidak diunduh dua kali. */
+function keepImages(before: State, session: GuestSession): GuestSession {
+  if (before.status !== 'ready') return session;
+  const shown = new Map(before.session.photos.map((p) => [p.id, p.url]));
+  return {
+    ...session,
+    photos: session.photos.map((p) => ({ ...p, url: shown.get(p.id) ?? p.url })),
+  };
+}
 
 /** Foto yang masih dikirim booth diperiksa ulang sendiri, jadi tamu tidak perlu memuat ulang. */
 function useSession(token: string) {
@@ -16,31 +30,46 @@ function useSession(token: string) {
   const load = useCallback(async () => {
     try {
       const session = await api<GuestSession | { status: 'processing' }>('GET', `/v1/g/${token}`);
-      setState(
-        session.status === 'ready' ? { status: 'ready', session } : { status: 'processing' },
+      setState((before) =>
+        session.status === 'ready'
+          ? { status: 'ready', session: keepImages(before, session) }
+          : { status: 'processing' },
       );
     } catch (error) {
       const missing = error instanceof ApiError && [404, 422].includes(error.status);
-      setState(
-        missing
-          ? { status: 'missing' }
-          : { status: 'problem', message: error instanceof Error ? error.message : '' },
-      );
+      setState((before) => {
+        if (missing) return { status: 'missing' };
+        // Gangguan sesaat tidak menghilangkan foto yang sudah tampil.
+        if (before.status === 'ready' || before.status === 'processing') return before;
+        return { status: 'problem', message: error instanceof Error ? error.message : '' };
+      });
     }
   }, [token]);
 
   useEffect(() => {
     // Pemuatan pertama; hasilnya datang setelah jaringan menjawab.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+
     void load();
   }, [load]);
+
+  const waiting =
+    state.status === 'processing' || (state.status === 'ready' && state.session.morePending);
+  const every = waiting ? RETRY_MS : state.status === 'ready' ? RENEW_MS : null;
   useEffect(() => {
-    if (state.status !== 'processing') return;
-    const timer = setInterval(() => void load(), RETRY_MS);
+    if (every === null) return;
+    let last = Date.now();
+    const check = () => {
+      if (document.hidden || Date.now() - last < every) return;
+      last = Date.now();
+      void load();
+    };
+    const timer = setInterval(check, RETRY_MS);
+    document.addEventListener('visibilitychange', check);
     return () => {
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
     };
-  }, [state.status, load]);
+  }, [every, load]);
   return {
     state,
     load,
@@ -50,35 +79,64 @@ function useSession(token: string) {
   };
 }
 
-const longDate = (iso: string) =>
-  new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date(iso));
-
-function Frame({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <>
-      <header className="sign">sawostudio</header>
-      <main>
-        <h1>{title}</h1>
-        {children}
-      </main>
-    </>
-  );
-}
-
 function PhotoPage({ token, session }: { token: string; session: GuestSession }) {
-  const raw = session.photos.filter((p) => p.kind === 'raw').length;
+  const strip = session.photos.find((p) => p.kind === 'strip');
+  const shown = session.photos.find((p) => p.kind === 'web') ?? strip;
+  const raw = session.photos.filter((p) => p.kind === 'raw');
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      if ('share' in navigator) await navigator.share({ title: session.eventName, url });
+      else {
+        await (navigator as Navigator).clipboard.writeText(url);
+        setCopied(true);
+      }
+    } catch {
+      // Tamu menutup pilihan berbagi.
+    }
+  };
   return (
     <Frame title={session.eventName}>
       <p>{longDate(session.capturedAt)}</p>
-      <div className="chute">
-        {/* Gambar contoh. Diganti alamat foto sungguhan saat penyimpanan dipasang di Phase 6. */}
-        <img src="/contoh-strip.svg" alt="Strip foto" width="600" height="1800" />
+      {shown && (
+        <div className="chute">
+          <img src={shown.url} alt="Hasil foto kamu" />
+        </div>
+      )}
+      <div className="actions">
+        {strip && (
+          <a className="button" href={strip.downloadUrl} download>
+            Simpan ke HP
+          </a>
+        )}
+        <button type="button" className="button quiet" onClick={() => void share()}>
+          {copied ? 'Tautan disalin' : 'Bagikan tautan'}
+        </button>
       </div>
+      {(raw.length > 0 || session.morePending) && (
+        <section>
+          <h2>Foto satuan</h2>
+          <ul className="singles">
+            {raw.map((photo) => {
+              const number = (photo.slotIndex ?? 0) + 1;
+              return (
+                <li key={photo.id}>
+                  <img src={photo.url} alt={`Foto ${number}`} loading="lazy" />
+                  <a href={photo.downloadUrl} download>
+                    Simpan foto {number}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+          {session.morePending && <p role="status">Foto lainnya masih dikirim dari booth.</p>}
+        </section>
+      )}
       <p>
-        {raw > 0 ? `Berisi strip dan ${raw} foto satuan. ` : ''}Tersimpan sampai{' '}
-        {longDate(session.expiresAt)}, lalu dihapus otomatis.
+        Tersimpan sampai {longDate(session.expiresAt)}, lalu dihapus otomatis. Siapa pun yang punya
+        tautan ini bisa melihat fotonya, jadi bagikan seperlunya.
       </p>
-      <p>Siapa pun yang punya tautan ini bisa melihat fotonya, jadi bagikan seperlunya.</p>
       <a href={`/g/${token}/privacy`}>Privasi dan hapus foto</a>
     </Frame>
   );
@@ -170,7 +228,7 @@ function SessionPages({ token, privacy }: { token: string; privacy: boolean }) {
         </Frame>
       );
     case 'missing':
-      return <Missing />;
+      return <Missing onRetry={() => void load()} />;
     case 'deleted':
       return (
         <Frame title="Foto dihapus">
@@ -195,17 +253,29 @@ function SessionPages({ token, privacy }: { token: string; privacy: boolean }) {
   }
 }
 
-const Missing = () => (
-  <Frame title="Foto tidak ditemukan">
+const Missing = ({ onRetry }: { onRetry?: () => void }) => (
+  <Frame title="Foto belum ada di sini">
     <p>
-      Tautannya mungkin salah ketik, sudah lewat masa simpan, atau fotonya sudah dihapus. Coba
-      pindai ulang kode QR dari booth.
+      Kalau kamu baru saja berfoto, booth mungkin masih mengirimnya atau internetnya sedang putus.
+      Simpan tautan ini dan buka lagi nanti.
     </p>
+    <p>
+      Kalau sudah lama, fotonya mungkin sudah dihapus, lewat masa simpan, atau tautannya salah
+      ketik.
+    </p>
+    {onRetry && (
+      <button type="button" className="button" onClick={onRetry}>
+        Coba lagi
+      </button>
+    )}
   </Frame>
 );
 
 export function App() {
-  const match = /^\/g\/([\w-]{1,200})(\/privacy)?\/?$/.exec(window.location.pathname);
-  if (!match?.[1]) return <Missing />;
-  return <SessionPages token={match[1]} privacy={Boolean(match[2])} />;
+  const { pathname } = window.location;
+  const guest = /^\/g\/([\w-]{1,200})(\/privacy)?\/?$/.exec(pathname);
+  if (guest?.[1]) return <SessionPages token={guest[1]} privacy={Boolean(guest[2])} />;
+  const shared = /^\/e\/([\w-]{1,60})\/?$/.exec(pathname);
+  if (shared?.[1]) return <SharedGallery slug={shared[1]} />;
+  return <Missing />;
 }

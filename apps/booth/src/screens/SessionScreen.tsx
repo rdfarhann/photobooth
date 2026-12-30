@@ -9,6 +9,7 @@ import { CameraProblem } from '../camera-ui/CameraProblem';
 import { CameraStage } from '../camera-ui/CameraStage';
 import type { CameraState } from '../camera-ui/use-camera';
 import { lookOf } from '../edit/look';
+import { useOverlays } from '../edit/overlays';
 import { compose } from '../imaging-client/compose';
 import { setLanguage, useTexts } from '../lang';
 import {
@@ -18,7 +19,8 @@ import {
   type ComposeInput,
 } from '../session-machine/session-machine';
 import { recount, resumed, safely, settle, store, useStorage } from '../session-store/booth-store';
-import { newSession, retentionDays, type BoothTemplate } from '../session-store/store';
+import { newSession, type BoothTemplate } from '../session-store/store';
+import { sendNow } from '../sync/sync';
 import { playShutter, playTick, wakeSound } from '../sound';
 import { EditScreen } from './EditScreen';
 import { InterruptedDialog } from './InterruptedDialog';
@@ -34,16 +36,23 @@ const demoTemplates: BoothTemplate[] = builtinLayouts.map(({ id, ...layout }) =>
   texts: defaultTexts(id),
 }));
 
-const templatesOf = (config: BoothConfig | null): BoothTemplate[] =>
+/** Template yang frame-nya belum terunduh tidak ditawarkan, karena hasilnya akan salah. */
+const templatesOf = (
+  config: BoothConfig | null,
+  overlays: ReadonlyMap<string, unknown>,
+): BoothTemplate[] =>
   config?.event
-    ? config.templates.map(({ id, version, name, layout, texts }) => ({
-        id,
-        version,
-        name,
-        canvas: layout.canvas,
-        slots: layout.slots,
-        texts,
-      }))
+    ? config.templates
+        .filter(({ frame }) => !frame || overlays.has(frame.id))
+        .map(({ id, version, name, layout, texts, frame }) => ({
+          id,
+          overlayId: frame?.id,
+          version,
+          name,
+          canvas: layout.canvas,
+          slots: layout.slots,
+          texts,
+        }))
     : demoTemplates;
 
 const boothMachine = sessionMachine.provide({
@@ -56,7 +65,10 @@ const boothMachine = sessionMachine.provide({
     }),
     compose: fromPromise<Composed, ComposeInput>(async ({ input: { session, photos } }) => {
       const result = await compose(session.template, photos, lookOf(session));
-      if (session.eventId) await safely(() => store.complete(session, result.blob));
+      if (session.eventId) {
+        await safely(() => store.complete(session, result.blob));
+        sendNow();
+      }
       return result;
     }),
   },
@@ -100,7 +112,8 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const { config } = useBoothLink();
   const { interrupted } = useStorage();
-  const templates = useMemo(() => templatesOf(config), [config]);
+  const overlays = useOverlays();
+  const templates = useMemo(() => templatesOf(config, overlays), [config, overlays]);
   const retakes = config?.event?.maxRetakes ?? DEMO_RETAKES;
   const [state, send] = useMachine(boothMachine, { input: { countdownSeconds } });
   const { photos, result, remaining, session, retakeIndex, retakesLeft, error } = state.context;
@@ -269,7 +282,7 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
         <ResultScreen
           result={result}
           canvas={session.template.canvas}
-          days={config ? retentionDays(config) : 0}
+          session={session}
           onDone={reset}
           onAgain={() => {
             wakeSound();

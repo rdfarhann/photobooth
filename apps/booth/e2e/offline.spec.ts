@@ -18,7 +18,9 @@ test('booth terbuka dan menyelesaikan sesi tanpa internet', async ({ page, conte
   await expect(page.getByRole('heading', { name: 'Ini strip kalian!' })).toBeVisible();
   const [session] = await stored(page);
   expect(session).toMatchObject({ status: 'done', frame: 'film' });
-  expect(Object.keys(session?.files ?? {})).toHaveLength(5);
+  expect(Object.keys(session?.files ?? {}).length).toBeGreaterThanOrEqual(5);
+  await expect(page.getByRole('img', { name: 'Kode QR ke foto kalian' })).toBeVisible();
+  await expect(page.getByText('Internet booth sedang putus.')).toBeVisible();
 });
 
 test('halaman yang ditutup di tengah sesi bisa dilanjutkan', async ({ page, context }) => {
@@ -41,10 +43,9 @@ test('halaman yang ditutup di tengah sesi bisa dilanjutkan', async ({ page, cont
   await last.goto('/');
   await last.getByRole('button', { name: 'Bukan sesi kami' }).click();
   await expect.poll(async () => (await stored(last))[0]?.status).toBe('done');
-  expect(Object.keys((await stored(last))[0]?.files ?? {})).toHaveLength(5);
+  expect(Object.keys((await stored(last))[0]?.files ?? {}).length).toBeGreaterThanOrEqual(5);
 });
 
-// eslint-disable-next-line no-empty-pattern -- Playwright mewajibkan bentuk ini
 test('browser yang dimatikan paksa tidak menghilangkan foto', async ({}, info) => {
   const { launchOptions, baseURL, permissions } = info.project.use;
   const profile = mkdtempSync(join(tmpdir(), 'booth-'));

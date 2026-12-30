@@ -3,7 +3,7 @@ import type { FilterId, FrameId } from '@photobooth/imaging';
 import Dexie, { type Table } from 'dexie';
 
 /** Template yang bisa langsung digambar, ditambah ID untuk dilaporkan ke server. */
-export type BoothTemplate = Template & { id: string };
+export type BoothTemplate = Template & { id: string; overlayId?: string | undefined };
 
 export interface SessionRecord {
   id: string;
@@ -13,27 +13,42 @@ export interface SessionRecord {
   template: BoothTemplate;
   capturedAt: string;
   consent: { version: string; galleryOptIn: boolean };
-  /** Token untuk QR di Phase 6. Server hanya akan menyimpan hash-nya. */
+  /** Token untuk QR. Dibuat di booth supaya QR tampil tanpa internet; server hanya tahu hash-nya. */
   qrToken: string;
   frame: FrameId;
   filter: FilterId;
+  /** Frame milik penyelenggara. Menggantikan pilihan frame bawaan. */
+  overlayId?: string | undefined;
   watermark: boolean;
   /** `shooting` sampai strip jadi. Baris `deleted` disimpan supaya hitungan sesi tetap benar. */
   status: 'shooting' | 'done' | 'deleted';
   updatedAt: number;
   expiresAt: number;
+  /** Kosong untuk sesi yang belum selesai atau tidak perlu urusan lagi dengan server. */
+  sync?: 'pending' | 'sent' | 'refused' | 'erasing' | undefined;
+  /** Server sudah mencatat sesi ini, jadi sudah masuk hitungan jatah di sana. */
+  registered?: boolean;
+  /** Tamu sudah bisa membukanya. Foto satuan mungkin masih dikirim. */
+  ready?: boolean;
+  /** Kegagalan yang bukan karena internet. Sesi bermasalah pindah ke belakang antrean. */
+  failures?: number;
 }
 
-interface FileRecord {
+export interface FileRecord {
   sessionId: string;
-  /** `raw-0` sampai `raw-5`, atau `strip`. */
+  /** `raw-0` sampai `raw-5`, `strip`, `web`, atau `thumb`. */
   name: string;
+  id: string;
+  blob: Blob;
+  sent?: boolean;
+}
+interface OverlayRecord {
   id: string;
   blob: Blob;
 }
 
 const DAY = 86_400_000;
-export const CONSENT_VERSION = '2026-12';
+export const CONSENT_VERSION = '2027-01';
 /** Sesi yang terputus hanya ditawarkan lagi selama tamunya kemungkinan masih di tempat. */
 export const RESUME_MS = 5 * 60_000;
 
@@ -49,6 +64,7 @@ export class SessionStore {
   private readonly db: Dexie & {
     sessions: Table<SessionRecord, string>;
     files: Table<FileRecord, [string, string]>;
+    overlays: Table<OverlayRecord, string>;
   };
 
   constructor(name = 'sawostudio-booth', options: ConstructorParameters<typeof Dexie>[1] = {}) {
@@ -61,6 +77,16 @@ export class SessionStore {
       sessions: 'id, eventId, status, capturedAt, expiresAt',
       files: '[sessionId+name], sessionId',
     });
+    this.db
+      .version(2)
+      .stores({
+        sessions: 'id, eventId, status, capturedAt, expiresAt, sync',
+        overlays: 'id',
+      })
+      // Foto dari versi sebelumnya ikut dikirim.
+      .upgrade((tx) =>
+        tx.table<SessionRecord>('sessions').where({ status: 'done' }).modify({ sync: 'pending' }),
+      );
   }
 
   /** Menyimpan satu foto. Janji selesai hanya setelah fotonya aman di disk. */
@@ -84,7 +110,12 @@ export class SessionStore {
         id: crypto.randomUUID(),
         blob: strip,
       });
-      await this.db.sessions.put({ ...session, status: 'done', updatedAt: Date.now() });
+      await this.db.sessions.put({
+        ...session,
+        status: 'done',
+        sync: 'pending',
+        updatedAt: Date.now(),
+      });
     });
   }
 
@@ -96,11 +127,16 @@ export class SessionStore {
     });
   }
 
-  /** Menghapus foto yang sudah jadi. Barisnya tetap dihitung ke jatah event. */
-  async remove(id: string): Promise<void> {
+  /**
+   * Menghapus foto yang sudah jadi. Barisnya tetap dihitung ke jatah event. Dengan `tellServer`,
+   * salinan di server ikut dihapus begitu ada internet.
+   */
+  async remove(id: string, tellServer = false): Promise<void> {
     await this.db.transaction('rw', this.db.sessions, this.db.files, async () => {
       await this.db.files.where({ sessionId: id }).delete();
-      await this.db.sessions.update(id, { status: 'deleted', updatedAt: Date.now() });
+      const session = await this.db.sessions.get(id);
+      const sync = tellServer && session?.registered ? ('erasing' as const) : undefined;
+      await this.db.sessions.update(id, { status: 'deleted', sync, updatedAt: Date.now() });
     });
   }
 
@@ -139,14 +175,93 @@ export class SessionStore {
   countForEvent(eventId: string): Promise<number> {
     return this.db.sessions
       .where({ eventId })
-      .filter((s) => s.status !== 'shooting')
+      .filter((s) => s.status !== 'shooting' && !s.registered)
       .count();
   }
 
   /** File yang masih menunggu dikirim ke server. */
   async pendingFiles(): Promise<number> {
-    const ids = await this.db.sessions.where({ status: 'done' }).primaryKeys();
-    return this.db.files.where('sessionId').anyOf(ids).count();
+    const ids = await this.db.sessions.where({ sync: 'pending' }).primaryKeys();
+    return this.db.files
+      .where('sessionId')
+      .anyOf(ids)
+      .filter((f) => !f.sent)
+      .count();
+  }
+
+  refused(): Promise<number> {
+    return this.db.sessions.where({ sync: 'refused' }).count();
+  }
+
+  /** Dipakai setelah booth dihubungkan lagi atau operator memintanya. */
+  async retryRefused(): Promise<void> {
+    await this.db.sessions.where({ sync: 'refused' }).modify({ sync: 'pending', failures: 0 });
+  }
+
+  /**
+   * Yang dikirim berikutnya. Tamu yang baru selesai didahulukan karena sedang menunggu QR-nya, foto
+   * satuan menyusul, dan sesi yang bermasalah tidak menahan yang lain.
+   */
+  async nextUpload(): Promise<SessionRecord | null> {
+    const waiting = await this.db.sessions.where({ sync: 'pending' }).toArray();
+    const order = (s: SessionRecord) => [s.failures ?? 0, s.ready ? 1 : 0] as const;
+    waiting.sort((a, b) => {
+      const [failuresA, readyA] = order(a);
+      const [failuresB, readyB] = order(b);
+      return failuresA - failuresB || readyA - readyB || b.capturedAt.localeCompare(a.capturedAt);
+    });
+    return waiting[0] ?? null;
+  }
+
+  async nextErasure(): Promise<SessionRecord | null> {
+    return (await this.db.sessions.where({ sync: 'erasing' }).first()) ?? null;
+  }
+
+  session(id: string): Promise<SessionRecord | undefined> {
+    return this.db.sessions.get(id);
+  }
+
+  files(id: string): Promise<FileRecord[]> {
+    return this.db.files.where({ sessionId: id }).toArray();
+  }
+
+  async addFile(sessionId: string, name: string, blob: Blob): Promise<void> {
+    await this.db.files.put({ sessionId, name, id: crypto.randomUUID(), blob });
+  }
+
+  async markSent(sessionId: string, ids: readonly string[]): Promise<void> {
+    await this.db.files
+      .where({ sessionId })
+      .filter((f) => ids.includes(f.id))
+      .modify({ sent: true });
+  }
+
+  /** Tidak menghidupkan lagi sesi yang sudah dihapus saat fotonya sedang dikirim. */
+  async updateSync(
+    id: string,
+    changes: Pick<SessionRecord, 'sync' | 'registered' | 'ready' | 'failures'>,
+  ): Promise<void> {
+    await this.db.transaction('rw', this.db.sessions, async () => {
+      const session = await this.db.sessions.get(id);
+      if (!session) return;
+      if (session.status !== 'deleted') await this.db.sessions.update(id, changes);
+      // Terdaftar tepat saat operator menghapusnya: server perlu diberi tahu juga.
+      else if (changes.registered && !session.registered) {
+        await this.db.sessions.update(id, { registered: true, sync: 'erasing' });
+      }
+    });
+  }
+
+  async doneErasing(id: string): Promise<void> {
+    await this.db.sessions.update(id, { sync: undefined });
+  }
+
+  overlays(): Promise<OverlayRecord[]> {
+    return this.db.overlays.toArray();
+  }
+
+  async saveOverlay(id: string, blob: Blob): Promise<void> {
+    await this.db.overlays.put({ id, blob });
   }
 
   /** Menghapus foto yang masa simpannya habis. */
@@ -180,6 +295,7 @@ export function newSession(
     capturedAt: new Date(now).toISOString(),
     consent: { version: CONSENT_VERSION, galleryOptIn },
     qrToken,
+    overlayId: template.overlayId,
     frame: 'polos',
     filter: 'warna',
     watermark: config?.limits.watermark ?? false,

@@ -7,11 +7,12 @@ import {
 } from '@photobooth/contracts';
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, eventChanged, queries, queryClient } from '../lib/api';
 import { useMe } from '../lib/event';
+import { frameProblem, uploadFrame } from '../lib/frame';
 import { longDate } from '../lib/time';
-import { Button, Dialog, Empty, Failure, Field, toast } from '../ui';
+import { Button, Dialog, Empty, Failure, Field, Notice, toast } from '../ui';
 import { StripPreview } from '../ui/StripPreview';
 import { useEvent } from './event';
 
@@ -29,13 +30,39 @@ function CreateDialog({
   const [layoutId, setLayoutId] = useState('strip-4');
   const [name, setName] = useState('');
   const [lines, setLines] = useState(['', '']);
+  const [frame, setFrame] = useState<{ file: File; url: string } | null>(null);
+  const [frameError, setFrameError] = useState('');
+  const [withText, setWithText] = useState(true);
   const eventDate = longDate(event.startsAt, event.timezone);
+  const chosenLayout = builtinLayouts.find((l) => l.id === layoutId) ?? builtinLayouts[0];
+  useEffect(
+    () => () => {
+      if (frame) URL.revokeObjectURL(frame.url);
+    },
+    [frame],
+  );
+  const chooseFrame = async (file: File | undefined) => {
+    setFrame(null);
+    setFrameError('');
+    if (!file || !chosenLayout) return;
+    const problem = await frameProblem(file, chosenLayout);
+    if (problem) {
+      setFrameError(problem);
+      return;
+    }
+    setFrame({ file, url: URL.createObjectURL(file) });
+    // Frame sendiri biasanya sudah berisi tulisan.
+    setWithText(false);
+  };
   const textsFor = (id: string) =>
-    defaultTexts(id).map((text, i) => ({ ...text, value: lines[i]?.trim() || text.value }));
+    !withText && id === layoutId
+      ? []
+      : defaultTexts(id).map((text, i) => ({ ...text, value: lines[i]?.trim() || text.value }));
 
   const create = useMutation({
-    mutationFn: () => {
-      const input: CreateTemplate = { name, layoutId, texts: textsFor(layoutId) };
+    mutationFn: async () => {
+      const frameId = frame ? await uploadFrame(frame.file, name, layoutId) : null;
+      const input: CreateTemplate = { name, layoutId, frameId, texts: textsFor(layoutId) };
       return api<SavedTemplate>('POST', '/v1/templates', input);
     },
     onSuccess: (template) => {
@@ -62,6 +89,9 @@ function CreateDialog({
                 checked={layoutId === layout.id}
                 onChange={() => {
                   setLayoutId(layout.id);
+                  setFrame(null);
+                  setFrameError('');
+                  setWithText(true);
                 }}
               />
               <StripPreview
@@ -69,6 +99,7 @@ function CreateDialog({
                 texts={textsFor(layout.id)}
                 eventName={event.name}
                 eventDate={eventDate}
+                frameUrl={layoutId === layout.id ? frame?.url : undefined}
               />
               <span>{layout.name}</span>
             </label>
@@ -87,7 +118,37 @@ function CreateDialog({
             />
           )}
         </Field>
-        <div className="columns">
+        <Field
+          label="Frame sendiri (opsional)"
+          hint={
+            chosenLayout &&
+            `PNG ${chosenLayout.canvas.width} × ${chosenLayout.canvas.height} piksel, dengan bagian foto transparan. Digambar di atas foto.`
+          }
+        >
+          {(p) => (
+            <input
+              {...p}
+              key={layoutId}
+              type="file"
+              accept="image/png"
+              onChange={(e) => void chooseFrame(e.target.files?.[0])}
+            />
+          )}
+        </Field>
+        {frameError && <Notice tone="bad">{frameError}</Notice>}
+        {frame && (
+          <label className="check-line">
+            <input
+              type="checkbox"
+              checked={withText}
+              onChange={(e) => {
+                setWithText(e.target.checked);
+              }}
+            />
+            Tambahkan nama dan tanggal event di atas frame
+          </label>
+        )}
+        <div className="columns" hidden={!withText}>
           {['Tulisan pertama', 'Tulisan kedua'].map((label, i) => (
             <Field
               key={label}
@@ -186,6 +247,7 @@ export function EventTemplatesPage() {
                   texts={template.texts}
                   eventName={event.name}
                   eventDate={longDate(event.startsAt, event.timezone)}
+                  frameUrl={template.frame?.url}
                 />
                 <span>{template.name}</span>
                 {order >= 0 && (

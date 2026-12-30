@@ -79,7 +79,7 @@ test('layar booth', async ({ page }) => {
 test('galeri tamu', async ({ page }) => {
   await visit(page, `${GALLERY}/g/contoh`, 'Rara & Dimas', 'galeri-foto');
   await visit(page, `${GALLERY}/g/contoh/privacy`, 'Privasi foto kamu', 'galeri-privasi');
-  await visit(page, `${GALLERY}/g/token-tebakan`, 'Foto tidak ditemukan', 'galeri-tidak-ada');
+  await visit(page, `${GALLERY}/g/token-tebakan`, 'Foto belum ada di sini', 'galeri-tidak-ada');
 
   await page.goto(`${GALLERY}/g/contoh/privacy`);
   await page.getByRole('button', { name: 'Hapus foto saya' }).click();
@@ -87,5 +87,5 @@ test('galeri tamu', async ({ page }) => {
   await page.getByRole('button', { name: 'Ya, hapus' }).click();
   await expect(page.getByRole('heading', { name: 'Foto dihapus' })).toBeVisible();
   await page.goto(`${GALLERY}/g/contoh`);
-  await expect(page.getByRole('heading', { name: 'Foto tidak ditemukan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Foto belum ada di sini' })).toBeVisible();
 });

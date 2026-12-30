@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { freeBytes, refresh, unpair, useBoothLink } from '../booth-link/store';
+import { useOverlays } from '../edit/overlays';
+import { retryRefused } from '../sync/sync';
 import { installUpdate, useUpdateWaiting } from '../pwa';
 import { recount, useStorage } from '../session-store/booth-store';
 import type { CameraState } from '../camera-ui/use-camera';
@@ -15,6 +17,7 @@ interface Row {
 export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave: () => void }) {
   const { config, online, revoked } = useBoothLink();
   const storage = useStorage();
+  const overlays = useOverlays();
   const updateWaiting = useUpdateWaiting();
   const [free, setFree] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -65,6 +68,26 @@ export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave:
     },
   ];
 
+  rows.push({
+    label: 'Kiriman foto',
+    value:
+      storage.refused > 0
+        ? `${storage.refused} sesi ditolak server`
+        : storage.pendingFiles > 0
+          ? `${storage.pendingFiles} file menunggu`
+          : 'Semua terkirim',
+    good: storage.refused === 0,
+    help: 'Fotonya aman di laptop ini. Tekan Kirim ulang, atau unduh dari Foto tersimpan.',
+  });
+  const missingFrames = config.templates.filter((t) => t.frame && !overlays.has(t.frame.id));
+  if (missingFrames.length > 0) {
+    rows.push({
+      label: 'Frame',
+      value: `${missingFrames.length} frame belum terunduh`,
+      good: false,
+      help: 'Sambungkan internet sebentar. Susunan foto dengan frame ini belum ditampilkan ke tamu.',
+    });
+  }
   if (storage.problem) {
     rows.push({
       label: 'Penyimpanan foto',
@@ -74,7 +97,11 @@ export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave:
     });
   }
   // Tanpa internet booth tetap berjalan, jadi koneksi tidak menahan tombol Mulai.
-  const ready = camera.stream !== null && !revoked && event !== null && config.templates.length > 0;
+  const ready =
+    camera.stream !== null &&
+    !revoked &&
+    event !== null &&
+    config.templates.length > missingFrames.length;
   const start = () => {
     onLeave();
     window.location.hash = '';
@@ -126,6 +153,11 @@ export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave:
         >
           {busy ? 'Memperbarui…' : 'Perbarui data event'}
         </button>
+        {storage.refused > 0 && (
+          <button type="button" className="button dark" onClick={() => void retryRefused()}>
+            Kirim ulang
+          </button>
+        )}
         <a className="button quiet" href="#cek">
           Cek perangkat
         </a>

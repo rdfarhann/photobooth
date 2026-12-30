@@ -20,7 +20,7 @@ jobs:
         # Windows adalah perangkat utama booth, jadi ikut diuji di setiap perubahan.
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -39,7 +39,9 @@ jobs:
         if: failure()
         with:
           name: playwright-${{ matrix.os }}
-          path: apps/booth/test-results
+          path: |
+            apps/booth/test-results
+            apps/dashboard/test-results
 
   # Tes yang sama di Postgres sungguhan, dengan pengguna terbatas seperti di Supabase.
   database:

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import type { BoothConfig } from '@photobooth/contracts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { begin, finish, linkBooth, linkedConfig, stored, toEdit } from './booth-fixture';
 
@@ -184,10 +185,13 @@ test('pilihan frame, filter, dan foto ulang masuk ke strip', async ({ page, cont
   await page.getByRole('radio', { name: 'Tirai' }).check();
   await page.getByRole('radio', { name: 'Hitam putih' }).check();
   await finish(page);
-  const download = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Unduh strip' }).click();
-  const jpeg = await readFile(await (await download).path());
-  const { colors } = await inspect(page, jpeg, [
+  await expect(page.getByRole('img', { name: 'Kode QR ke foto kalian' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Unduh/ })).toHaveCount(0);
+  const jpeg = await page.locator('.strip').evaluate(async (img: HTMLImageElement) => {
+    const bytes = new Uint8Array(await (await fetch(img.src)).arrayBuffer());
+    return Array.from(bytes);
+  });
+  const { colors } = await inspect(page, Buffer.from(jpeg), [
     [150, 220],
     [450, 1381],
     [10, 900],
@@ -200,13 +204,10 @@ test('pilihan frame, filter, dan foto ulang masuk ke strip', async ({ page, cont
 
   const [after] = await stored(page);
   expect(after).toMatchObject({ id: before?.id, status: 'done', frame: 'tirai' });
-  expect(Object.keys(after?.files ?? {}).sort()).toEqual([
-    'raw-0',
-    'raw-1',
-    'raw-2',
-    'raw-3',
-    'strip',
-  ]);
+  // `web` dan `thumb` adalah versi galeri yang dibuat saat mulai mengirim.
+  await expect
+    .poll(async () => Object.keys((await stored(page))[0]?.files ?? {}).sort())
+    .toEqual(['raw-0', 'raw-1', 'raw-2', 'raw-3', 'strip', 'thumb', 'web']);
 });
 
 for (const [layout, width, height, shots] of [
@@ -248,6 +249,21 @@ test('event gratis: ada watermark, dan jatah sesi dihitung di laptop', async ({
   await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeDisabled();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Booth istirahat dulu' })).toBeVisible();
+});
+
+test('booth yang dihubungkan versi 0.6 tetap terhubung setelah diperbarui', async ({
+  page,
+  context,
+}) => {
+  const old = JSON.stringify(linkedConfig(), (key, value: unknown) =>
+    ['galleryUrl', 'frame'].includes(key) ? undefined : value,
+  );
+  await linkBooth(context, JSON.parse(old) as BoothConfig);
+  // Server belum terjangkau, jadi data lamanya harus cukup.
+  await context.route('**/v1/booth/config', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByText('Rani & Bagas').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeEnabled();
 });
 
 test('operator membuka, mengunduh, dan menghapus foto tersimpan', async ({ page, context }) => {

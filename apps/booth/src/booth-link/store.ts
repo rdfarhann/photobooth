@@ -11,7 +11,7 @@ import { hashPin } from './pin';
 
 const KEY = 'booth.link';
 const HEARTBEAT_MS = 60_000;
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.7.0';
 
 const linkSchema = z.object({
   token: z.string(),
@@ -31,9 +31,24 @@ export interface BoothLink {
   revoked: boolean;
 }
 
+/** Data dari versi sebelumnya belum punya dua isian ini. Nilainya datang pada pembaruan pertama. */
+function upgrade(saved: unknown): unknown {
+  const old = saved as { config?: { galleryUrl?: string; templates?: object[] } } | null;
+  if (!old?.config) return saved;
+  return {
+    ...old,
+    config: {
+      galleryUrl: '',
+      ...old.config,
+      templates: old.config.templates?.map((template) => ({ frame: null, ...template })),
+    },
+  };
+}
+
 function load(): Link | null {
   try {
-    const parsed = linkSchema.safeParse(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    const parsed = linkSchema.safeParse(upgrade(saved));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
@@ -62,7 +77,7 @@ function save(next: Link | null) {
   else localStorage.removeItem(KEY);
 }
 
-const api = createApi({
+export const boothApi = createApi({
   headers: () =>
     Promise.resolve(
       link ? { Authorization: `Bearer ${link.token}` } : ({} as Record<string, string>),
@@ -80,19 +95,21 @@ export function useBoothLink(): BoothLink {
 }
 
 export const currentEvent = () => state.config?.event ?? null;
+export const currentConfig = () => state.config;
 
 /**
  * Menukar kode dengan token. Token lama ikut dikirim supaya booth ini tetap dikenali. PIN lama hanya
  * dipertahankan bila panelnya sedang terbuka; kalau lupa, PIN dibuat lagi.
  */
 export async function pair(code: string, keepPin: boolean): Promise<void> {
-  const { token } = await api<PairedBooth>('POST', '/v1/booth/pair', { code });
+  const { token } = await boothApi<PairedBooth>('POST', '/v1/booth/pair', { code });
   // Token lama sudah tidak berlaku sejak titik ini, jadi yang baru disimpan lebih dulu.
   const placeholder: BoothConfig = {
     booth: { id: crypto.randomUUID(), name: 'Booth' },
     event: null,
     templates: [],
     limits: { maxSessions: null, sessionsUsed: 0, watermark: false },
+    galleryUrl: '',
   };
   save({
     token,
@@ -132,11 +149,25 @@ async function contact(work: () => Promise<void>): Promise<void> {
   }
 }
 
+export const isLinked = () => link !== null && !state.revoked;
+
+/** Sesi yang baru dicatat server sudah tidak ikut hitungan lokal, jadi pindah ke sini. */
+export function countRegistered(eventId: string | null): void {
+  if (!link || !state.config || state.config.event?.id !== eventId) return;
+  const { limits } = state.config;
+  const config = {
+    ...state.config,
+    limits: { ...limits, sessionsUsed: limits.sessionsUsed + 1 },
+  };
+  save({ ...link, config });
+  update({ config });
+}
+
 /** Mengambil perubahan event dari dashboard. Gagal berarti memakai data terakhir. */
 export const refresh = () =>
   contact(async () => {
     if (!link) return;
-    const config = boothConfigSchema.parse(await api<BoothConfig>('GET', '/v1/booth/config'));
+    const config = boothConfigSchema.parse(await boothApi<BoothConfig>('GET', '/v1/booth/config'));
     save({ ...link, config });
     update({ config });
   });
@@ -153,8 +184,14 @@ export async function freeBytes(): Promise<number | null> {
 interface Condition {
   cameraOk: () => boolean;
   pendingUploads: () => number;
+  /** Dipanggil setiap kali server terjangkau. */
+  onOnline: () => void;
 }
-let condition: Condition = { cameraOk: () => false, pendingUploads: () => 0 };
+let condition: Condition = {
+  cameraOk: () => false,
+  pendingUploads: () => 0,
+  onOnline: () => undefined,
+};
 
 async function report(): Promise<void> {
   if (!link || state.revoked) return;
@@ -164,8 +201,10 @@ async function report(): Promise<void> {
     pendingUploads: condition.pendingUploads(),
     freeBytes: await freeBytes(),
   };
-  await contact(() => api('POST', '/v1/booth/heartbeat', health));
-  if (state.online) await refresh();
+  await contact(() => boothApi('POST', '/v1/booth/heartbeat', health));
+  if (!state.online) return;
+  await refresh();
+  condition.onOnline();
 }
 
 /** Melapor setiap menit, sekaligus mengambil perubahan event. */

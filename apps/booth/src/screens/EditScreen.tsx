@@ -113,35 +113,37 @@ export function EditScreen({
         </PreviewCanvas>
       </div>
       <div className="edit-side">
-        <fieldset className="looks frames">
-          <legend>
-            <h1>{t.chooseFrame}</h1>
-          </legend>
-          <div>
-            {frameLooks.map(([id, item]) => (
-              <label key={id} className="pick">
-                <input
-                  type="radio"
-                  name="frame"
-                  checked={frame === id}
-                  onChange={() => {
-                    onLook({ frame: id });
-                  }}
-                />
-                <PreviewCanvas
-                  template={template}
-                  bitmaps={bitmaps}
-                  look={item}
-                  box={{ width: 8.6, height: 11.5 }}
-                />
-                <span>{t.frames[id]}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {!session.overlayId && (
+          <fieldset className="looks frames">
+            <legend>
+              <h1>{t.chooseFrame}</h1>
+            </legend>
+            <div>
+              {frameLooks.map(([id, item]) => (
+                <label key={id} className="pick">
+                  <input
+                    type="radio"
+                    name="frame"
+                    checked={frame === id}
+                    onChange={() => {
+                      onLook({ frame: id });
+                    }}
+                  />
+                  <PreviewCanvas
+                    template={template}
+                    bitmaps={bitmaps}
+                    look={item}
+                    box={{ width: 8.6, height: 11.5 }}
+                  />
+                  <span>{t.frames[id]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <fieldset className="looks filters">
           <legend>
-            <h2>{t.chooseFilter}</h2>
+            {session.overlayId ? <h1>{t.chooseFilter}</h1> : <h2>{t.chooseFilter}</h2>}
           </legend>
           <div>
             {filterLooks.map(([id, item]) => (

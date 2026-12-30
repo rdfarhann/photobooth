@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { strip4 } from '@photobooth/contracts';
-import { schema, type Database, type Role, type Transaction } from '@photobooth/db';
+import { eq, schema, type Database, type Role, type Transaction } from '@photobooth/db';
 import { sha256 } from './http/crypto';
 import type { Authenticate, Identity } from './http/identity';
 
@@ -37,51 +38,66 @@ export const withDevTokens =
     return known ? Promise.resolve(known) : authenticate(request);
   };
 
-/** Halaman galeri contoh: /g/contoh. */
-async function addSampleSession(tx: Transaction): Promise<void> {
+type SaveFile = (key: string, file: { body: Uint8Array; contentType: string }) => Promise<void>;
+
+const SAMPLE_FILES = [
+  { kind: 'strip', slotIndex: null, name: 'strip.jpg', contentType: 'image/jpeg' },
+  { kind: 'web', slotIndex: null, name: 'web.webp', contentType: 'image/webp' },
+  { kind: 'thumb', slotIndex: null, name: 'thumb.webp', contentType: 'image/webp' },
+  ...[0, 1, 2, 3].map((slotIndex) => ({
+    kind: 'raw' as const,
+    slotIndex,
+    name: `foto-${slotIndex}.jpg`,
+    contentType: 'image/jpeg',
+  })),
+] as const;
+
+/** Halaman galeri contoh: /g/contoh. Dibuat ulang setiap server menyala, juga setelah dihapus. */
+async function addSampleSession(tx: Transaction, save: SaveFile): Promise<void> {
   const s = schema;
   const sessionId = id(50);
-  const expiresAt = new Date(Date.now() + 30 * 86_400_000);
-  const added = await tx
-    .insert(s.photoSessions)
-    .values({
-      id: sessionId,
-      orgId: ORG,
-      eventId: EVENT,
-      boothId: BOOTH,
-      templateId: TEMPLATE,
-      templateVersion: 1,
-      status: 'ready',
-      capturedAt: new Date(),
-      expiresAt,
-      consentVersion: 'contoh',
-      galleryOptIn: true,
-    })
-    .onConflictDoNothing()
-    .returning({ id: s.photoSessions.id });
-  if (added.length === 0) return;
-  await tx.insert(s.qrAccess).values({
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 30 * 86_400_000);
+  await tx.delete(s.deletionRequests).where(eq(s.deletionRequests.sessionId, sessionId));
+  await tx.delete(s.photos).where(eq(s.photos.sessionId, sessionId));
+  await tx.delete(s.qrAccess).where(eq(s.qrAccess.sessionId, sessionId));
+  await tx.delete(s.photoSessions).where(eq(s.photoSessions.id, sessionId));
+  await tx.insert(s.photoSessions).values({
+    id: sessionId,
     orgId: ORG,
-    sessionId,
-    tokenHash: await sha256('contoh'),
+    eventId: EVENT,
+    boothId: BOOTH,
+    templateId: TEMPLATE,
+    templateVersion: 1,
+    status: 'ready',
+    capturedAt: now,
     expiresAt,
+    consentVersion: 'contoh',
+    galleryOptIn: true,
   });
-  await tx.insert(s.photos).values(
-    [null, 0, 1, 2, 3].map((slotIndex, i) => ({
+  await tx
+    .insert(s.qrAccess)
+    .values({ orgId: ORG, sessionId, tokenHash: await sha256('contoh'), expiresAt });
+  for (const [i, { kind, slotIndex, name, contentType }] of SAMPLE_FILES.entries()) {
+    const body = new Uint8Array(await readFile(new URL(`../dev-assets/${name}`, import.meta.url)));
+    const storageKey = `contoh/${name}`;
+    await save(storageKey, { body, contentType });
+    await tx.insert(s.photos).values({
       id: id(60 + i),
       orgId: ORG,
       sessionId,
-      kind: slotIndex === null ? ('strip' as const) : ('raw' as const),
+      kind,
       slotIndex,
-      storageKey: `contoh/${i}`,
-      bytes: 1,
-      contentType: 'image/jpeg',
-    })),
-  );
+      storageKey,
+      contentType,
+      bytes: body.length,
+      uploadedAt: now,
+    });
+  }
 }
 
 /** Aman dijalankan berulang kali. */
-export async function seedDevelopment(db: Database): Promise<void> {
+export async function seedDevelopment(db: Database, save: SaveFile): Promise<void> {
   const s = schema;
   await db.transaction(async (tx) => {
     const added = await tx
@@ -89,7 +105,7 @@ export async function seedDevelopment(db: Database): Promise<void> {
       .values({ id: ORG, name: 'sawostudio', slug: 'sawostudio' })
       .onConflictDoNothing()
       .returning({ id: s.organizations.id });
-    if (added.length === 0) return addSampleSession(tx);
+    if (added.length === 0) return addSampleSession(tx, save);
     await tx.insert(s.orgMembers).values([
       { orgId: ORG, userId: id(2), email: 'owner@sawostudio.test', role: 'owner' },
       { orgId: ORG, userId: id(3), email: 'staff@sawostudio.test', role: 'staff' },
@@ -108,7 +124,9 @@ export async function seedDevelopment(db: Database): Promise<void> {
       shareRawPhotos: true,
       branding: { accent: '#A32234' },
     });
-    await tx.insert(s.galleries).values({ eventId: EVENT, orgId: ORG, slug: 'contoh' });
+    await tx
+      .insert(s.galleries)
+      .values({ eventId: EVENT, orgId: ORG, slug: 'contoh', visibility: 'link' });
     await tx.insert(s.booths).values({ id: BOOTH, orgId: ORG, name: 'Booth utama' });
     await tx.insert(s.eventBooths).values({ orgId: ORG, eventId: EVENT, boothId: BOOTH });
     await tx.update(s.booths).set({ currentEventId: EVENT });
@@ -122,6 +140,6 @@ export async function seedDevelopment(db: Database): Promise<void> {
     await tx
       .insert(s.eventTemplates)
       .values({ orgId: ORG, eventId: EVENT, templateId: TEMPLATE, sortOrder: 0 });
-    await addSampleSession(tx);
+    await addSampleSession(tx, save);
   });
 }

@@ -22,6 +22,8 @@ export interface Look {
   variables?: TextVariables;
   frame?: FrameId;
   filter?: FilterId;
+  /** Frame PNG milik penyelenggara, digambar di atas foto. */
+  overlay?: PhotoSource | undefined;
   /** Tanda di foto terakhir untuk event gratis. */
   watermark?: string | undefined;
 }
@@ -40,7 +42,7 @@ export function drawTemplate(
   ctx: Context2D,
   template: Template,
   photos: readonly PhotoSource[],
-  { variables = {}, frame = 'polos', filter = 'warna', watermark }: Look = {},
+  { variables = {}, frame = 'polos', filter = 'warna', overlay, watermark }: Look = {},
   scale = 1,
 ): void {
   if (photos.length !== template.slots.length) {
@@ -67,6 +69,8 @@ export function drawTemplate(
       ctx.putImageData(pixels, to.x, to.y);
     }
   });
+
+  if (overlay) ctx.drawImage(overlay, 0, 0, width, height);
 
   const last = template.slots.at(-1);
   if (watermark && last) {
@@ -117,13 +121,40 @@ export async function composeToJpeg(
   }
 }
 
-async function render(width: number, height: number, draw: (ctx: Context2D) => void) {
+/** Versi kecil untuk galeri. Gambar yang sudah lebih kecil tidak diperbesar. */
+export async function resizeToWebp(source: Blob, maxWidth: number): Promise<Blob> {
+  const image = await createImageBitmap(source);
+  try {
+    const width = Math.min(maxWidth, image.width);
+    const height = Math.round((image.height * width) / image.width);
+    return await render(
+      width,
+      height,
+      (ctx) => {
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(image, 0, 0, width, height);
+      },
+      { type: 'image/webp', quality: 0.85 },
+    );
+  } finally {
+    image.close();
+  }
+}
+
+const PRINT = { type: 'image/jpeg', quality: JPEG_QUALITY };
+
+async function render(
+  width: number,
+  height: number,
+  draw: (ctx: Context2D) => void,
+  { type, quality } = PRINT,
+) {
   if (typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
     if (!ctx) throw new Error('Kanvas 2D tidak tersedia');
     draw(ctx);
-    return canvas.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY });
+    return canvas.convertToBlob({ type, quality });
   }
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -137,8 +168,8 @@ async function render(width: number, height: number, draw: (ctx: Context2D) => v
         if (blob) resolve(blob);
         else reject(new Error('Gagal mengekspor foto'));
       },
-      'image/jpeg',
-      JPEG_QUALITY,
+      type,
+      quality,
     );
   });
 }

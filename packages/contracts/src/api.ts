@@ -121,6 +121,8 @@ export const createTemplateSchema = z
   .strictObject({
     name: z.string().trim().min(1).max(80),
     layoutId: layoutSchema.shape.id,
+    /** Frame milik sendiri. Ukurannya harus sama dengan kanvas layout. */
+    frameId: id.nullable().default(null),
     texts: z.array(templateTextSchema).max(6).default([]),
   })
   .meta({ id: 'CreateTemplate' });
@@ -132,8 +134,34 @@ export const savedTemplateSchema = z
     version: z.number().int(),
     layout: layoutSchema,
     texts: z.array(templateTextSchema),
+    /** Alamat gambarnya hanya berlaku sebentar. */
+    frame: z.union([z.object({ id, url: z.string() }), z.null()]),
   })
   .meta({ id: 'Template' });
+
+// ---- File
+/** Kirim file ke `url` dengan PUT dan semua `headers`. Berlaku 15 menit. */
+export const uploadSchema = z
+  .object({ id, url: z.string(), headers: z.record(z.string(), z.string()) })
+  .meta({ id: 'Upload' });
+
+export const createFrameSchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(80),
+    layoutId: layoutSchema.shape.id,
+    bytes: z.number().int().positive().max(8_000_000),
+  })
+  .meta({ id: 'CreateFrame' });
+
+export const frameSchema = z
+  .object({
+    id,
+    name: z.string(),
+    width: z.number().int(),
+    height: z.number().int(),
+    url: z.string(),
+  })
+  .meta({ id: 'Frame' });
 
 // ---- Booth
 export const boothConfigSchema = z
@@ -146,6 +174,8 @@ export const boothConfigSchema = z
       sessionsUsed: z.number().int(),
       watermark: z.boolean(),
     }),
+    /** Awal alamat galeri tamu, untuk kode QR. */
+    galleryUrl: z.string(),
   })
   .meta({ id: 'BoothConfig' });
 
@@ -202,8 +232,30 @@ export type CreateSession = z.infer<typeof createSessionSchema>;
 const sessionStatus = z.enum(['uploading', 'ready', 'deleting', 'deleted']);
 
 export const createdSessionSchema = z
-  .object({ id, status: sessionStatus, expiresAt: time })
+  .object({
+    id,
+    status: sessionStatus,
+    expiresAt: time,
+    /** Hanya file yang belum diterima. Kirim ulang permintaan ini bila alamatnya kedaluwarsa. */
+    uploads: z.array(uploadSchema),
+  })
   .meta({ id: 'CreatedSession' });
+
+export const completeSessionSchema = z
+  .strictObject({ files: z.array(id).min(1).max(9) })
+  .meta({ id: 'CompleteSession' });
+
+export const completedSessionSchema = z
+  .object({
+    /** `ready` setelah strip dan versi galerinya diterima, tanpa menunggu foto satuan. */
+    status: sessionStatus,
+    received: z.array(id),
+  })
+  .meta({ id: 'CompletedSession' });
+
+export const boothDeletionsSchema = z
+  .object({ sessionIds: z.array(id) })
+  .meta({ id: 'BoothDeletions' });
 
 // ---- Galeri
 export const sessionSchema = z
@@ -214,6 +266,9 @@ export const sessionSchema = z
     expiresAt: time,
     galleryOptIn: z.boolean(),
     photoCount: z.number().int(),
+    /** Null selama filenya belum diterima. Berlaku 10 menit. */
+    thumbUrl: z.string().nullable(),
+    stripUrl: z.string().nullable(),
   })
   .meta({ id: 'Session' });
 
@@ -223,13 +278,47 @@ export const guestSessionSchema = z
     eventName: z.string(),
     capturedAt: time,
     expiresAt: time,
-    photos: z.array(z.object({ id, kind: z.string(), slotIndex: z.number().int().nullable() })),
+    photos: z.array(
+      z.object({
+        id,
+        kind: z.enum(['raw', 'strip', 'web', 'thumb']),
+        slotIndex: z.number().int().nullable(),
+        /** Berlaku 10 menit. */
+        url: z.string(),
+        downloadUrl: z.string(),
+      }),
+    ),
+    /** Masih ada foto satuan yang sedang dikirim booth. */
+    morePending: z.boolean(),
   })
   .meta({ id: 'GuestSession' });
 
 export const processingSchema = z
   .object({ status: z.literal('processing') })
   .meta({ id: 'Processing' });
+
+const galleryVisibility = z.enum(['private', 'link', 'passcode']);
+
+export const eventGallerySchema = z
+  .object({
+    visibility: galleryVisibility,
+    url: z.string(),
+    /** Hanya terisi tepat setelah kodenya dibuat. */
+    code: z.string().nullable(),
+  })
+  .meta({ id: 'EventGallery' });
+
+export const updateGallerySchema = z
+  .strictObject({ visibility: galleryVisibility, newCode: z.boolean().default(false) })
+  .meta({ id: 'UpdateGallery' });
+
+export const sharedGallerySchema = z
+  .object({
+    eventName: z.string(),
+    items: z.array(z.object({ id, thumbUrl: z.string(), url: z.string() })),
+    nextCursor: z.string().nullable(),
+  })
+  .meta({ id: 'SharedGallery' });
 
 export const deletionRequestSchema = z
   .strictObject({ reason: z.string().trim().max(500).optional() })
@@ -348,6 +437,15 @@ export type PairingCode = z.output<typeof pairingCodeSchema>;
 export type PairedBooth = z.output<typeof pairedBoothSchema>;
 export type Booth = z.output<typeof boothSchema>;
 export type BoothConfig = z.output<typeof boothConfigSchema>;
+export type Frame = z.output<typeof frameSchema>;
+export type CreateFrame = z.input<typeof createFrameSchema>;
+export type Upload = z.output<typeof uploadSchema>;
+export type CreatedSession = z.output<typeof createdSessionSchema>;
+export type CompletedSession = z.output<typeof completedSessionSchema>;
+export type BoothDeletions = z.output<typeof boothDeletionsSchema>;
+export type EventGallery = z.output<typeof eventGallerySchema>;
+export type UpdateGallery = z.input<typeof updateGallerySchema>;
+export type SharedGallery = z.output<typeof sharedGallerySchema>;
 export type GuestSession = z.output<typeof guestSessionSchema>;
 export interface Page<T> {
   items: T[];
