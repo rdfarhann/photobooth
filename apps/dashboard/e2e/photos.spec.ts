@@ -23,11 +23,24 @@ async function openBooth(page: Page, context: BrowserContext, email: string) {
   return booth;
 }
 
+/** Memakai setiap foto tanpa mengulang. */
+async function keepAll(booth: Page) {
+  const use = booth.getByRole('button', { name: /^Lanjut (foto|pilih)/ });
+  const make = booth.getByRole('button', { name: /^Jadikan/ });
+  while (!(await make.isVisible())) {
+    await expect(use.or(make)).toBeVisible({ timeout: 40_000 });
+    if (await use.isVisible()) await use.click();
+  }
+}
+
 async function takePhotos(booth: Page, { optIn = false } = {}) {
   await booth.getByRole('button', { name: 'Mulai foto' }).click();
   if (optIn) await booth.getByRole('checkbox').check();
   await booth.getByRole('button', { name: 'Setuju, mulai' }).click();
-  await booth.getByRole('button', { name: /^Jadikan/ }).click({ timeout: 40_000 });
+  await booth.getByRole('button', { name: 'Pakai frame ini' }).click();
+  await booth.getByRole('button', { name: 'Ambil foto' }).click();
+  await keepAll(booth);
+  await booth.getByRole('button', { name: /^Jadikan/ }).click();
 }
 
 /** Membaca QR dari tangkapan layar, sama seperti kamera HP. */
@@ -241,6 +254,8 @@ test('frame sendiri diperiksa, dipakai di booth, dan tersedia tanpa internet', a
   await booth.getByRole('button', { name: 'Mulai foto' }).click();
   await booth.getByRole('radio', { name: 'Bingkai biru' }).check();
   await booth.getByRole('button', { name: 'Setuju, mulai' }).click();
+  await booth.getByRole('button', { name: 'Ambil foto' }).click();
+  await keepAll(booth);
   // Frame sendiri menggantikan pilihan frame bawaan.
   await expect(booth.getByRole('heading', { name: 'Pilih warna film' })).toBeVisible({
     timeout: 40_000,
@@ -255,4 +270,34 @@ test('frame sendiri diperiksa, dipakai di booth, dan tersedia tanpa internet', a
   });
   expect(color[2]).toBeGreaterThan(180);
   expect(color[0]).toBeLessThan(70);
+});
+
+test('batas sesi yang diubah di dashboard langsung dipakai booth', async ({ page, context }) => {
+  const booth = await openBooth(page, context, 'batas@contoh.test');
+  await booth.getByRole('button', { name: 'Mulai foto' }).click();
+  await expect(booth.getByText('Waktu kalian 3 menit')).toBeVisible();
+  await booth.getByRole('button', { name: 'Kembali' }).click();
+
+  await page.getByRole('link', { name: /Ubah/ }).first().click();
+  await page.getByLabel('Waktu per sesi (menit)').fill('5');
+  await expectAccessible(page, 'form event');
+  if (shots) await page.screenshot({ path: `${shots}/form-event.png`, fullPage: true });
+  await page.getByRole('radio', { name: /Dibatasi jumlah ulang/ }).check();
+  await page.getByLabel('Boleh mengulang per foto (kali)').fill('0');
+  await page.getByRole('button', { name: 'Simpan perubahan' }).click();
+  await expect(page.getByText('Perubahan disimpan.')).toBeVisible();
+
+  await booth.goto(`${BOOTH}/#panel`);
+  await booth.getByLabel('PIN', { exact: true }).fill('2468');
+  await booth.getByRole('button', { name: 'Buka panel' }).click();
+  await booth.getByRole('button', { name: 'Perbarui data event' }).click();
+  await booth.getByRole('button', { name: 'Mulai booth' }).click();
+  await booth.getByRole('button', { name: 'Mulai foto' }).click();
+  await expect(booth.getByText(/^Waktu kalian/)).toHaveCount(0);
+  await booth.getByRole('button', { name: 'Setuju, mulai' }).click();
+  await booth.getByRole('button', { name: 'Pakai frame ini' }).click();
+  await booth.getByRole('button', { name: 'Ambil foto' }).click();
+  // Nol kali mengulang: foto beruntun tanpa layar cek.
+  await expect(booth.getByText('Foto 2 dari 4')).toBeVisible({ timeout: 10_000 });
+  await expect(booth.getByRole('button', { name: /^Lanjut (foto|pilih)/ })).toHaveCount(0);
 });

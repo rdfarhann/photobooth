@@ -55,7 +55,7 @@ describe('event', () => {
   });
 
   it('perubahan sebagian tidak menimpa yang lain, dan waktu tetap diperiksa', async () => {
-    const event = await createEvent({ maxRetakes: 3 });
+    const event = await createEvent({ sessionLimit: 'free', maxRetakes: 3 });
     const path = `/v1/events/${event.id}`;
     const r = await api.call('ownerA', 'PATCH', path, { name: 'Baru' });
     expect(r.json).toEqual({ ...event, name: 'Baru' });
@@ -65,8 +65,22 @@ describe('event', () => {
     expect((await api.call('ownerA', 'PATCH', path, {})).status).toBe(422);
   });
 
+  it('batas sesi bisa diatur, dan nilai yang tidak masuk akal ditolak', async () => {
+    const event = await createEvent();
+    expect(event).toMatchObject({ sessionLimit: 'time', sessionMinutes: 3 });
+    const path = `/v1/events/${event.id}`;
+    const saved = await api.call('ownerA', 'PATCH', path, {
+      sessionLimit: 'retakes',
+      maxRetakes: 0,
+    });
+    expect(saved.json).toMatchObject({ sessionLimit: 'retakes', sessionMinutes: 3, maxRetakes: 0 });
+    for (const wrong of [{ sessionMinutes: 0 }, { sessionMinutes: 31 }, { sessionLimit: 'lama' }]) {
+      expect((await api.call('ownerA', 'PATCH', path, wrong)).status).toBe(422);
+    }
+  });
+
   it('salinan membawa template, tetapi tidak membawa status berbayar', async () => {
-    const source = await createEvent({ maxRetakes: 2 });
+    const source = await createEvent({ sessionLimit: 'time', sessionMinutes: 7 });
     await api.call('ownerA', 'PUT', `/v1/events/${source.id}/templates`, {
       templateIds: [api.a.templateId],
     });
@@ -82,7 +96,8 @@ describe('event', () => {
       status: 'draft',
       tier: 'free',
       activationRequested: false,
-      maxRetakes: 2,
+      sessionLimit: 'time',
+      sessionMinutes: 7,
       templateIds: [api.a.templateId],
     });
   });

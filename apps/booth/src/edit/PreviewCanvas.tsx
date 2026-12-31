@@ -1,6 +1,6 @@
 import type { Template } from '@photobooth/contracts';
 import { drawTemplate, scaledSize, type Look } from '@photobooth/imaging';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const PREVIEW_WIDTH = 960;
 
@@ -31,26 +31,38 @@ interface Props {
   template: Template;
   bitmaps: readonly ImageBitmap[];
   look: Look;
-  /** Kotak tempat pratinjau harus muat, dalam rem. */
+  /** Kotak tempat pratinjau harus muat, dalam satuan gambar `--u`. */
   box: { width: number; height: number };
   label?: string;
-  children?: ReactNode;
 }
 
 /** Digambar oleh kode yang sama dengan strip hasil, hanya lebih kecil. */
-export function PreviewCanvas({ template, bitmaps, look, box, label, children }: Props) {
+export function PreviewCanvas({ template, bitmaps, look, box, label }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { width, height } = template.canvas;
-  const cssWidth = Math.min(box.width, (box.height * width) / height);
+  const units = Math.min(box.width, (box.height * width) / height);
+  const [cssWidth, setCssWidth] = useState(0);
+
+  // Digambar ulang saat ukuran layar berubah, supaya tetap tajam.
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const observer = new ResizeObserver(() => {
+      setCssWidth(canvas.clientWidth);
+    });
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d', { alpha: false, willReadFrequently: true });
     // Bitmap yang sudah ditutup berukuran nol; pengganti sedang disiapkan.
     const ready = bitmaps.length === template.slots.length && bitmaps.every((b) => b.width > 0);
-    if (!canvas || !ctx || !ready) return;
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const scale = Math.min(1, (cssWidth * rem * window.devicePixelRatio) / width);
+    if (!canvas || !ctx || !ready || cssWidth === 0) return;
+    const scale = Math.min(1, (cssWidth * window.devicePixelRatio) / width);
     const size = scaledSize(template.canvas, scale);
     canvas.width = size.width;
     canvas.height = size.height;
@@ -60,13 +72,12 @@ export function PreviewCanvas({ template, bitmaps, look, box, label, children }:
   return (
     <div
       className="preview"
-      style={{ width: `${cssWidth}rem`, aspectRatio: `${width} / ${height}` }}
+      style={{ width: `calc(${units} * var(--u))`, aspectRatio: `${width} / ${height}` }}
     >
       <canvas
         ref={ref}
         {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       />
-      {children}
     </div>
   );
 }

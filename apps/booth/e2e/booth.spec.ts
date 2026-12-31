@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { BoothConfig } from '@photobooth/contracts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { begin, finish, linkBooth, linkedConfig, stored, toEdit } from './booth-fixture';
+import { begin, finish, keep, linkBooth, linkedConfig, stored, toEdit } from './booth-fixture';
 
 /** Membaca JPEG dan mengambil warna pada beberapa titik. */
 const inspect = (page: Page, jpeg: Buffer, points: [number, number][]) =>
@@ -78,7 +78,7 @@ test('foto lagi langsung memulai sesi baru, dan layar hasil kembali sendiri', as
   await expect(page.getByText('sawostudio')).toBeVisible();
   const reach = async (target: Locator) => {
     // Jam dipercepat, tetapi menyimpan foto tetap butuh waktu sungguhan di antara langkah.
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 320; i++) {
       if (await target.isVisible()) return;
       await page.clock.runFor(250);
       await page.waitForTimeout(40);
@@ -91,10 +91,17 @@ test('foto lagi langsung memulai sesi baru, dan layar hasil kembali sendiri', as
     await reach(page.locator('.result'));
   };
   await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeEnabled();
-  await begin(page);
+  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await page.getByRole('button', { name: 'Setuju, mulai' }).click();
+  await page.getByRole('button', { name: 'Pakai frame ini' }).click();
+  await reach(page.getByRole('button', { name: 'Ambil foto' }));
+  await page.getByRole('button', { name: 'Ambil foto' }).click();
   await toResult();
 
   await page.getByRole('button', { name: 'Foto lagi' }).click();
+  await page.getByRole('button', { name: 'Pakai frame ini' }).click();
+  await reach(page.getByRole('button', { name: 'Ambil foto' }));
+  await page.getByRole('button', { name: 'Ambil foto' }).click();
   await expect(page.getByText('Foto 1 dari 4')).toBeVisible();
   await toResult();
 
@@ -116,7 +123,9 @@ test('hitung mundur pilihan operator dipakai di sesi berikutnya', async ({ page 
 test('sesi bisa dibatalkan lalu dimulai lagi', async ({ page }) => {
   await page.goto('/');
   await begin(page);
-  await expect(page.getByAltText('Foto 1')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('img', { name: 'Foto 1', exact: true })).toBeVisible({
+    timeout: 10_000,
+  });
   await page.getByRole('button', { name: 'Batal' }).click();
   await expect(page.getByAltText('Foto 1')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeEnabled();
@@ -162,6 +171,8 @@ test('webcam tercabut di tengah sesi tidak membuat layar menggantung', async ({ 
     track?.stop();
     track?.dispatchEvent(new Event('ended'));
   });
+  // Foto yang sudah diambil masih bisa dipakai; masalahnya muncul saat memotret lagi.
+  await keep(page);
   await expect(page.getByRole('alert')).toContainText('Kamera terlepas');
   await page.getByRole('button', { name: 'Coba lagi' }).click();
   // Foto yang sudah diambil tidak hilang; sesinya diteruskan.
@@ -172,17 +183,25 @@ test('webcam tercabut di tengah sesi tidak membuat layar menggantung', async ({ 
 test('pilihan frame, filter, dan foto ulang masuk ke strip', async ({ page, context }) => {
   await linkBooth(context);
   await page.goto('/');
-  await begin(page);
-  await toEdit(page);
-  await expect(page.getByText('Bisa mengulang 1 foto lagi')).toBeVisible();
+  await begin(page, undefined, 'Tirai');
+  await expect(page.getByRole('button', { name: 'Lanjut foto 2' })).toBeVisible({
+    timeout: 10_000,
+  });
+  await keep(page);
+  await expect(page.getByRole('img', { name: 'Hasil foto 2' })).toBeVisible({ timeout: 15_000 });
   const [before] = await stored(page);
-  await page.getByRole('button', { name: 'Ulangi foto 2' }).click();
+  await page.getByRole('button', { name: 'Ulang foto' }).click();
   await expect(page.getByText('Mengulang foto 2')).toBeVisible();
+  // Jatah foto 2 habis: hasilnya tetap terlihat, tetapi tidak bisa diulang lagi.
+  await expect(page.getByRole('button', { name: 'Lanjut foto 3' })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByRole('button', { name: 'Ulang foto' })).toHaveCount(0);
+  await keep(page);
+  await expect(page.getByText('Foto 3 dari 4')).toBeVisible({ timeout: 15_000 });
   await toEdit(page);
-  await expect(page.getByText('Jatah mengulang sudah habis')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Ulangi/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ulang foto' })).toHaveCount(0);
 
-  await page.getByRole('radio', { name: 'Tirai' }).check();
   await page.getByRole('radio', { name: 'Hitam putih' }).check();
   await finish(page);
   await expect(page.getByRole('img', { name: 'Kode QR ke foto kalian' })).toBeVisible();
@@ -235,6 +254,83 @@ for (const [layout, width, height, shots] of [
   });
 }
 
+test('sesi berbatas waktu: bebas mengulang, lalu strip jadi tepat waktu', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await linkBooth(context, linkedConfig({}, { sessionLimit: 'time', sessionMinutes: 1 }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await expect(page.getByText('Waktu kalian 1 menit')).toBeVisible();
+  const from = Date.now();
+  await page.getByRole('button', { name: 'Setuju, mulai' }).click();
+  await expect(page.getByRole('timer')).toContainText('0:5');
+  await page.getByRole('button', { name: 'Pakai frame ini' }).click();
+  await page.getByRole('button', { name: 'Ambil foto' }).click();
+  let retaken = 0;
+  const again = page.getByRole('button', { name: 'Ulang foto' });
+  const result = page.locator('.result');
+  while (!(await result.isVisible())) {
+    if (await again.isVisible()) {
+      await again.click({ timeout: 500 }).then(
+        () => (retaken += 1),
+        () => undefined,
+      );
+    }
+    await page.waitForTimeout(100);
+  }
+  const seconds = (Date.now() - from) / 1000;
+  console.log(`${retaken} kali mengulang, strip jadi setelah ${seconds.toFixed(1)} detik`);
+  expect(retaken).toBeGreaterThanOrEqual(1);
+  expect(seconds).toBeLessThan(63);
+  expect(Object.keys((await stored(page))[0]?.files ?? {})).toEqual(
+    expect.arrayContaining(['raw-0', 'raw-1', 'raw-2', 'raw-3', 'strip']),
+  );
+});
+
+test('remote presentasi memakai dan mengulang foto', async ({ page }) => {
+  await page.goto('/');
+  await begin(page);
+  const first = page.getByRole('img', { name: 'Hasil foto 1' });
+  await expect(first).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('PageUp');
+  await expect(page.getByText('Mengulang foto 1')).toBeVisible();
+  await expect(first).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('PageDown');
+  await expect(page.getByText('Foto 2 dari 4')).toBeVisible();
+});
+
+test('tamu mencetak dari layar hasil, dan tombolnya bisa disembunyikan', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.print = () => {
+      const top = window.top as unknown as { prints?: string[] };
+      (top.prints ??= []).push(document.documentElement.innerHTML);
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
+  await page.goto('/');
+  await begin(page, 'Kartu 1 foto');
+  await toEdit(page);
+  await finish(page);
+  await page.getByRole('button', { name: 'Cetak' }).click();
+  await expect(page.getByRole('button', { name: 'Cetak' })).toBeEnabled();
+  const prints = await page.evaluate(() => (window as unknown as { prints: string[] }).prints);
+  expect(prints).toHaveLength(1);
+  // Ukuran kertas mengikuti hasilnya: 1800 × 1200 piksel pada 300 DPI.
+  expect(prints[0]).toContain('size:6in 4in');
+  await page.getByRole('button', { name: 'Selesai' }).click();
+
+  await page.goto('/#cek');
+  await page.getByLabel('Tamu bisa mencetak sendiri').uncheck();
+  await page.goto('/#');
+  await begin(page, 'Kartu 1 foto');
+  await toEdit(page);
+  await finish(page);
+  await expect(page.getByRole('button', { name: 'Selesai' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cetak' })).toHaveCount(0);
+});
+
 test('event gratis: ada watermark, dan jatah sesi dihitung di laptop', async ({
   page,
   context,
@@ -256,7 +352,7 @@ test('booth yang dihubungkan versi 0.6 tetap terhubung setelah diperbarui', asyn
   context,
 }) => {
   const old = JSON.stringify(linkedConfig(), (key, value: unknown) =>
-    ['galleryUrl', 'frame'].includes(key) ? undefined : value,
+    ['galleryUrl', 'frame', 'sessionLimit', 'sessionMinutes'].includes(key) ? undefined : value,
   );
   await linkBooth(context, JSON.parse(old) as BoothConfig);
   // Server belum terjangkau, jadi data lamanya harus cukup.
@@ -297,6 +393,9 @@ test('tamu bisa memakai Bahasa Inggris, dan tamu berikutnya kembali ke Indonesia
   await page.getByRole('button', { name: 'Start' }).click();
   await page.getByRole('radio', { name: 'Kartu 1 foto' }).check();
   await page.getByRole('button', { name: 'Agree and start' }).click();
+  await page.getByRole('button', { name: 'Use this frame' }).click();
+  await page.getByRole('button', { name: 'Take photo' }).click();
+  await page.getByRole('button', { name: 'Next: film look' }).click({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Make my card' }).click({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('heading', { name: 'Siap bergaya?' })).toBeVisible();

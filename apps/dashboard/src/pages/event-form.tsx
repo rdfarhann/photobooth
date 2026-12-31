@@ -23,13 +23,29 @@ function nextDay(date: string): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 }
 
+const LIMITS: { value: Event['sessionLimit']; label: string; help: string }[] = [
+  {
+    value: 'time',
+    label: 'Dibatasi waktu',
+    help: 'Tamu bebas mengulang foto selama waktunya masih ada. Memilih frame ikut dihitung.',
+  },
+  {
+    value: 'retakes',
+    label: 'Dibatasi jumlah ulang',
+    help: 'Antrean lebih cepat, karena setiap foto hanya boleh diulang beberapa kali.',
+  },
+  { value: 'free', label: 'Tanpa batas', help: 'Cocok untuk acara santai tanpa antrean.' },
+];
+
 function initial(event: Event | undefined) {
   return {
     name: event?.name ?? '',
     ...times(event),
     timezone: event?.timezone ?? 'Asia/Jakarta',
     retentionDays: event?.retentionDays ?? 30,
-    maxRetakes: event?.maxRetakes ?? 1,
+    sessionLimit: event?.sessionLimit ?? 'time',
+    sessionMinutes: event?.sessionMinutes ?? 3,
+    maxRetakes: event?.maxRetakes ?? 2,
     shareRawPhotos: event?.shareRawPhotos ?? true,
     headline: event?.branding.headline ?? '',
   };
@@ -53,6 +69,8 @@ export function EventForm({ event }: { event?: Event }) {
         name: form.name,
         timezone: form.timezone,
         retentionDays: form.retentionDays,
+        sessionLimit: form.sessionLimit,
+        sessionMinutes: form.sessionMinutes,
         maxRetakes: form.maxRetakes,
         shareRawPhotos: form.shareRawPhotos,
         startsAt: fromLocalInput(`${form.date}T${form.from}`, form.timezone),
@@ -159,6 +177,61 @@ export function EventForm({ event }: { event?: Event }) {
           )}
         </Field>
       </div>
+      <fieldset className="choices">
+        <legend>Batas sesi foto</legend>
+        {LIMITS.map(({ value, label, help }) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="sessionLimit"
+              checked={form.sessionLimit === value}
+              onChange={() => {
+                set({ sessionLimit: value });
+              }}
+            />
+            <span>
+              <strong>{label}</strong> {help}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {form.sessionLimit === 'time' && (
+        <Field label="Waktu per sesi (menit)" hint="Antara 1 dan 30 menit.">
+          {(p) => (
+            <input
+              {...p}
+              type="number"
+              min={1}
+              max={30}
+              required
+              value={form.sessionMinutes}
+              onChange={(e) => {
+                set({ sessionMinutes: e.target.valueAsNumber });
+              }}
+            />
+          )}
+        </Field>
+      )}
+      {form.sessionLimit === 'retakes' && (
+        <Field
+          label="Boleh mengulang per foto (kali)"
+          hint="0 berarti foto diambil beruntun tanpa dicek satu per satu."
+        >
+          {(p) => (
+            <input
+              {...p}
+              type="number"
+              min={0}
+              max={5}
+              required
+              value={form.maxRetakes}
+              onChange={(e) => {
+                set({ maxRetakes: e.target.valueAsNumber });
+              }}
+            />
+          )}
+        </Field>
+      )}
       <details
         className="more"
         open={more}
@@ -231,21 +304,6 @@ export function EventForm({ event }: { event?: Event }) {
                   value={form.retentionDays}
                   onChange={(e) => {
                     set({ retentionDays: e.target.valueAsNumber });
-                  }}
-                />
-              )}
-            </Field>
-            <Field label="Batas ulang foto per sesi" hint="0 berarti tamu tidak bisa mengulang.">
-              {(p) => (
-                <input
-                  {...p}
-                  type="number"
-                  min={0}
-                  max={5}
-                  required
-                  value={form.maxRetakes}
-                  onChange={(e) => {
-                    set({ maxRetakes: e.target.valueAsNumber });
                   }}
                 />
               )}

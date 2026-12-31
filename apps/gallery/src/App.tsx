@@ -277,5 +277,12 @@ export function App() {
   if (guest?.[1]) return <SessionPages token={guest[1]} privacy={Boolean(guest[2])} />;
   const shared = /^\/e\/([\w-]{1,60})\/?$/.exec(pathname);
   if (shared?.[1]) return <SharedGallery slug={shared[1]} />;
+  if (pathname === '/') {
+    return (
+      <Frame title="Buka lewat kode QR">
+        <p>Pindai kode QR di layar booth setelah selesai berfoto untuk melihat fotomu di sini.</p>
+      </Frame>
+    );
+  }
   return <Missing />;
 }

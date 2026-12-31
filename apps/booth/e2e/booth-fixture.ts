@@ -1,7 +1,12 @@
 import { builtinLayouts, defaultTexts, type BoothConfig } from '@photobooth/contracts';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 
-export const linkedConfig = (changes: Partial<BoothConfig['limits']> = {}): BoothConfig => ({
+type Event = NonNullable<BoothConfig['event']>;
+
+export const linkedConfig = (
+  changes: Partial<BoothConfig['limits']> = {},
+  event: Partial<Event> = {},
+): BoothConfig => ({
   booth: { id: '00000000-0000-4000-8000-000000000001', name: 'Meja depan' },
   event: {
     id: '00000000-0000-4000-8000-000000000002',
@@ -10,6 +15,8 @@ export const linkedConfig = (changes: Partial<BoothConfig['limits']> = {}): Boot
     endsAt: '2027-02-14T10:00:00.000Z',
     timezone: 'Asia/Jakarta',
     retentionDays: 30,
+    sessionLimit: 'retakes',
+    sessionMinutes: 3,
     maxRetakes: 1,
     shareRawPhotos: true,
     branding: {},
@@ -17,6 +24,7 @@ export const linkedConfig = (changes: Partial<BoothConfig['limits']> = {}): Boot
     tier: 'paid',
     activationRequested: false,
     templateIds: [],
+    ...event,
   },
   templates: builtinLayouts.map((layout, i) => ({
     id: `00000000-0000-4000-8000-00000000001${i}`,
@@ -60,17 +68,39 @@ async function hash(text: string): Promise<string> {
 }
 
 /** Dari layar pembuka sampai hitungan pertama. */
-export async function begin(page: Page, layout?: string) {
+export async function begin(page: Page, layout?: string, frame?: string) {
   await page.getByRole('button', { name: 'Mulai foto' }).click();
   if (layout) await page.getByRole('radio', { name: layout }).check();
   await page.getByRole('button', { name: 'Setuju, mulai' }).click();
+  await shoot(page, frame);
+}
+
+/** Dari layar pilih frame sampai hitungan pertama. */
+export async function shoot(page: Page, frame?: string) {
+  if (frame) await page.getByRole('radio', { name: frame }).check();
+  await page.getByRole('button', { name: 'Pakai frame ini' }).click();
+  await page.getByRole('button', { name: 'Ambil foto' }).click();
 }
 
 /** Menyelesaikan layar edit untuk strip maupun kartu. */
 export const finish = (page: Page) => page.getByRole('button', { name: /^Jadikan/ }).click();
 
+/** “Lanjut foto 2”, sampai “Lanjut pilih warna”. */
+export const NEXT = /^Lanjut (foto|pilih)/;
+export const keep = (page: Page) =>
+  page.getByRole('button', { name: NEXT }).click({ timeout: 15_000 });
+
+/** Memakai setiap foto yang ditawarkan sampai layar edit terbuka. */
 export async function toEdit(page: Page) {
-  await expect(page.getByRole('heading', { name: 'Pilih frame' })).toBeVisible({ timeout: 30_000 });
+  const use = page.getByRole('button', { name: NEXT });
+  const edit = page.getByRole('heading', { name: 'Pilih warna film' });
+  while (!(await edit.isVisible())) {
+    await expect(use.or(edit)).toBeVisible({ timeout: 30_000 });
+    if (await use.isVisible()) await use.click();
+  }
+  await expect(page.getByRole('heading', { name: 'Pilih warna film' })).toBeVisible({
+    timeout: 30_000,
+  });
 }
 
 export interface StoredSession {

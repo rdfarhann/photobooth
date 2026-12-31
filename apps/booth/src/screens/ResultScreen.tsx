@@ -4,6 +4,7 @@ import { RESULT_SECONDS } from '../settings';
 import type { Composed } from '../session-machine/session-machine';
 import type { SessionRecord } from '../session-store/store';
 import { useDelivery, useGuestLink } from '../sync/delivery';
+import { printerOn, printStrip } from './print';
 import { QrCode } from './QrCode';
 import { useObjectUrl } from './use-object-url';
 
@@ -11,7 +12,7 @@ const EXTRA_SECONDS = 30;
 
 interface Props {
   result: Composed;
-  canvas: { width: number; height: number };
+  canvas: SessionRecord['template']['canvas'];
   session: SessionRecord;
   onDone: () => void;
   onAgain: () => void;
@@ -27,9 +28,12 @@ export function ResultScreen({ result, canvas, session, onDone, onAgain }: Props
   const [deadline, setDeadline] = useState(() => performance.now() + RESULT_SECONDS * 1000);
   const [left, setLeft] = useState(RESULT_SECONDS);
 
+  const [canPrint] = useState(printerOn);
+  const [printing, setPrinting] = useState(false);
   useEffect(() => {
     const update = () => {
       const ms = deadline - performance.now();
+      if (printing) return;
       if (ms <= 0) onDone();
       else setLeft(Math.ceil(ms / 1000));
     };
@@ -37,7 +41,17 @@ export function ResultScreen({ result, canvas, session, onDone, onAgain }: Props
     return () => {
       clearInterval(timer);
     };
-  }, [deadline, onDone]);
+  }, [deadline, onDone, printing]);
+
+  const print = () => {
+    if (!url) return;
+    setPrinting(true);
+    void printStrip(url, canvas).then(() => {
+      setPrinting(false);
+      // Jendela cetak menghentikan halaman, jadi waktunya dimulai lagi untuk memindai QR.
+      setDeadline(performance.now() + RESULT_SECONDS * 1000);
+    });
+  };
 
   return (
     <main className="screen result" data-compose-ms={Math.round(result.ms)}>
@@ -92,8 +106,17 @@ export function ResultScreen({ result, canvas, session, onDone, onAgain }: Props
             {t.addTime(EXTRA_SECONDS)}
           </button>
         </div>
-        <div className="actions">
-          <button type="button" className="button big" onClick={onDone}>
+        <div className="actions" data-print={canPrint}>
+          {canPrint && (
+            <button type="button" className="button big" disabled={printing} onClick={print}>
+              {printing ? t.printing : t.print}
+            </button>
+          )}
+          <button
+            type="button"
+            className={canPrint ? 'button soft' : 'button big'}
+            onClick={onDone}
+          >
             {t.done}
           </button>
           <button type="button" className="button soft" onClick={onAgain}>

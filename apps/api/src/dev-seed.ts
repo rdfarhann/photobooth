@@ -120,7 +120,9 @@ export async function seedDevelopment(db: Database, save: SaveFile): Promise<voi
       endsAt: new Date(Date.now() + 90 * 86_400_000),
       timezone: 'Asia/Jakarta',
       retentionDays: 30,
-      maxRetakes: 1,
+      sessionLimit: 'time',
+      sessionMinutes: 3,
+      maxRetakes: 2,
       shareRawPhotos: true,
       branding: { accent: '#A32234' },
     });

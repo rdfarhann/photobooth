@@ -5,6 +5,7 @@ import { useBoothLink } from '../booth-link/store';
 import { sendNow } from '../sync/sync';
 import { useGuestLink } from '../sync/delivery';
 import { QrCode } from './QrCode';
+import { printStrip } from './print';
 import { useObjectUrl } from './use-object-url';
 
 const PAGE = 24;
@@ -15,23 +16,6 @@ const time = (iso: string) =>
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(iso));
-
-/** Mencetak satu gambar pada ukuran aslinya, tanpa bagian halaman yang lain. */
-function print(url: string, canvas: SessionRecord['template']['canvas']) {
-  const inches = (pixels: number) => `${pixels / canvas.dpi}in`;
-  const frame = document.createElement('iframe');
-  frame.style.display = 'none';
-  frame.srcdoc = `<style>@page{size:${inches(canvas.width)} ${inches(canvas.height)};margin:0}
-    body{margin:0}img{display:block;width:100vw}</style><img src="${url}">`;
-  frame.onload = () => {
-    const page = frame.contentWindow;
-    page?.addEventListener('afterprint', () => {
-      frame.remove();
-    });
-    page?.print();
-  };
-  document.body.append(frame);
-}
 
 function status(s: SessionRecord): string {
   if (s.sync === 'refused') return 'Ditolak server';
@@ -98,7 +82,7 @@ function PhotoCard({ session, onRemoved }: { session: SessionRecord; onRemoved: 
             type="button"
             className="button quiet small"
             onClick={() => {
-              if (url) print(url, session.template.canvas);
+              if (url) printStrip(url, session.template.canvas);
             }}
           >
             Cetak

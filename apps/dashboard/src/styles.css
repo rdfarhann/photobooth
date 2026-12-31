@@ -765,3 +765,9 @@ code {
 input[type='file'] {
   padding-block: 0.6rem;
 }
+
+.choices legend {
+  padding: 0;
+  margin-bottom: 0.6rem;
+  font-weight: 700;
+}

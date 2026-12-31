@@ -2,6 +2,16 @@ import type { FilterId, FrameId } from '@photobooth/imaging';
 import { assign, fromCallback, fromPromise, setup } from 'xstate';
 import type { SessionRecord } from '../session-store/store';
 import { startCountdown } from './countdown';
+import {
+  deadlineOf,
+  retakeWindow,
+  reviewMs,
+  reviews,
+  shareOf,
+  startWindow,
+  type Progress,
+  type SessionLimit,
+} from './limit';
 
 export interface Composed {
   blob: Blob;
@@ -26,23 +36,41 @@ interface Context {
   photos: Blob[];
   /** Foto yang sedang diulang, atau null saat mengambil foto baru. */
   retakeIndex: number | null;
-  retakesLeft: number;
+  /** Berapa kali foto yang sedang dicek sudah diulang. */
+  retaken: number;
+  limit: SessionLimit;
+  /** Batas waktu sesi menurut performance.now(), atau null bila tidak dibatasi waktu. */
+  deadline: number | null;
+  shareMs: number;
+  /** Saat kamera bermasalah, waktunya berhenti dulu. */
+  pausedAt: number;
   result: Composed | null;
   error: unknown;
 }
 
 type Event =
   | { type: 'START' }
-  | { type: 'AGREE'; session: SessionRecord; video: HTMLVideoElement | null; retakes: number }
+  | {
+      type: 'AGREE';
+      session: SessionRecord;
+      video: HTMLVideoElement | null;
+      limit: SessionLimit;
+    }
   | {
       type: 'RESUME';
       session: SessionRecord;
       photos: Blob[];
       video: HTMLVideoElement | null;
-      retakes: number;
+      limit: SessionLimit;
     }
+  /** Dari layar frame ke bilik. */
+  | { type: 'NEXT' }
+  | { type: 'BACK' }
+  /** Tamu menekan Ambil foto. */
+  | { type: 'SHOOT' }
+  | { type: 'KEEP' }
   | { type: 'LOOK'; frame?: FrameId; filter?: FilterId }
-  | { type: 'RETAKE'; index: number }
+  | { type: 'RETAKE' }
   | { type: 'FINISH' }
   | { type: 'CAMERA_LOST' }
   | { type: 'RETRY' }
@@ -55,18 +83,53 @@ type Event =
 export const CURTAIN_MS = 1000;
 /** Tamu yang pergi di tengah jalan tidak menahan antrean. */
 export const SETUP_MS = 60_000;
+export const PREPARE_MS = 90_000;
 export const EDIT_MS = 120_000;
 
 const cleared = {
   session: null,
   photos: [],
   retakeIndex: null,
-  retakesLeft: 0,
+  retaken: 0,
+  limit: { kind: 'free' } as SessionLimit,
+  deadline: null,
+  shareMs: Infinity,
+  pausedAt: 0,
   result: null,
   error: null,
   remaining: 0,
   video: null,
 };
+
+/** Setelah strip gagal dibuat, tamu selalu punya waktu untuk mencoba lagi. */
+const RECOVER_MS = 30_000;
+
+export const progressOf = (c: Context): Progress => ({
+  limit: c.limit,
+  deadline: c.deadline,
+  countdownSeconds: c.countdownSeconds,
+  shotsLeft: (c.session?.template.slots.length ?? 0) - c.photos.length,
+  retaken: c.retaken,
+  shareMs: c.shareMs,
+});
+/** Kapan layar edit selesai sendiri bila tidak disentuh lagi. */
+export const editEnd = (deadline: number | null, now: number) =>
+  Math.min(now + EDIT_MS, deadline ?? Infinity);
+
+const begin = (
+  { session, video, limit }: Pick<Context, 'session' | 'video' | 'limit'>,
+  countdownSeconds: number,
+) => ({
+  session,
+  video,
+  limit,
+  deadline: deadlineOf(
+    limit,
+    session?.template.slots.length ?? 0,
+    countdownSeconds,
+    performance.now(),
+  ),
+});
 
 /**
  * Satu-satunya tempat yang menentukan urutan sesi. `capture` dan `compose` diisi oleh layar,
@@ -101,12 +164,35 @@ export const sessionMachine = setup({
     needsMore: ({ context }) =>
       context.photos.length < (context.session?.template.slots.length ?? 0),
     retaking: ({ context }) => context.retakeIndex !== null,
-    canRetake: ({ context, event }) =>
-      event.type === 'RETAKE' && context.retakesLeft > 0 && event.index < context.photos.length,
+    reviews: ({ context }) => reviews(progressOf(context)),
+    ownFrame: ({ event }) => event.type === 'AGREE' && event.session.overlayId !== undefined,
+    /** Tidak ada yang menyentuh layar, padahal waktunya masih banyak. */
+    abandoned: ({ context }) =>
+      context.photos.length === 0 && startWindow(progressOf(context), performance.now()) > 500,
+    canRetake: ({ context }) => retakeWindow(progressOf(context), performance.now()) > 0,
   },
   actions: {
     clear: assign(cleared),
-    stopRetake: assign({ retakeIndex: null }),
+    begin: assign(({ context, event }) =>
+      event.type === 'AGREE' || event.type === 'RESUME'
+        ? begin(event, context.countdownSeconds)
+        : {},
+    ),
+    look: assign(({ context: { session }, event }) =>
+      session && event.type === 'LOOK'
+        ? {
+            session: {
+              ...session,
+              frame: event.frame ?? session.frame,
+              filter: event.filter ?? session.filter,
+            },
+          }
+        : {},
+    ),
+    share: assign({
+      shareMs: ({ context }) => shareOf(progressOf(context), performance.now()),
+    }),
+    nextPhoto: assign({ retakeIndex: null, retaken: 0 }),
     keepError: assign({ error: (_, error: unknown) => error }),
     /** Diisi layar: membuang foto sesi yang dibatalkan. */
     discard: () => undefined,
@@ -114,6 +200,15 @@ export const sessionMachine = setup({
     saveLook: () => undefined,
     tick: () => undefined,
     shutter: () => undefined,
+  },
+  delays: {
+    prepare: ({ context }) =>
+      Math.max(0, Math.min(PREPARE_MS, startWindow(progressOf(context), performance.now()))),
+    review: ({ context }) => reviewMs(progressOf(context), performance.now()),
+    edit: ({ context }) => {
+      const now = performance.now();
+      return Math.max(0, editEnd(context.deadline, now) - now);
+    },
   },
 }).createMachine({
   id: 'session',
@@ -125,15 +220,7 @@ export const sessionMachine = setup({
         START: { target: 'setup', actions: 'clear' },
         RESUME: {
           target: 'resuming',
-          actions: [
-            'clear',
-            assign(({ event }) => ({
-              session: event.session,
-              photos: event.photos,
-              video: event.video,
-              retakesLeft: event.retakes,
-            })),
-          ],
+          actions: ['clear', 'begin', assign({ photos: ({ event }) => event.photos })],
         },
       },
     },
@@ -144,23 +231,44 @@ export const sessionMachine = setup({
     setup: {
       after: { [SETUP_MS]: 'idle' },
       on: {
-        AGREE: {
-          target: 'opening',
-          actions: assign(({ event }) => ({
-            session: event.session,
-            video: event.video,
-            retakesLeft: event.retakes,
-          })),
-        },
+        AGREE: [
+          { guard: 'ownFrame', target: 'opening', actions: 'begin' },
+          { target: 'framing', actions: 'begin' },
+        ],
         CANCEL: 'idle',
       },
     },
+    /** Frame dipilih sebelum memotret. Dilewati bila penyelenggara memakai frame sendiri. */
+    framing: {
+      after: {
+        prepare: [{ guard: 'abandoned', target: 'idle', actions: 'clear' }, { target: 'opening' }],
+      },
+      on: {
+        LOOK: { target: 'framing', reenter: true, actions: 'look' },
+        NEXT: 'opening',
+        BACK: { target: 'setup', actions: 'clear' },
+      },
+    },
     opening: {
-      // Tirai terbuka dulu, supaya hitungan pertama tidak terpotong.
-      after: { [CURTAIN_MS]: 'countdown' },
+      after: { [CURTAIN_MS]: 'ready' },
       on: {
         CANCEL: { target: 'idle', actions: ['discard', 'clear'] },
         CAMERA_LOST: 'failed',
+      },
+    },
+    /** Tamu bersiap dulu, lalu menekan Ambil foto sendiri. */
+    ready: {
+      after: {
+        prepare: [
+          { guard: 'abandoned', target: 'idle', actions: ['discard', 'clear'] },
+          { target: 'countdown' },
+        ],
+      },
+      exit: 'share',
+      on: {
+        SHOOT: 'countdown',
+        CAMERA_LOST: 'failed',
+        CANCEL: { target: 'idle', actions: ['discard', 'clear'] },
       },
     },
     countdown: {
@@ -173,7 +281,7 @@ export const sessionMachine = setup({
         COUNTDOWN_DONE: 'capturing',
         CAMERA_LOST: 'failed',
         CANCEL: [
-          { guard: 'retaking', target: 'editing', actions: 'stopRetake' },
+          { guard: 'retaking', target: 'reviewing' },
           { target: 'idle', actions: ['discard', 'clear'] },
         ],
       },
@@ -193,10 +301,10 @@ export const sessionMachine = setup({
         onDone: {
           target: 'captured',
           actions: assign(({ context, event }) => {
-            const { retakeIndex, photos, retakesLeft } = context;
+            const { retakeIndex, photos, retaken } = context;
             return retakeIndex === null
               ? { photos: [...photos, event.output] }
-              : { photos: photos.with(retakeIndex, event.output), retakesLeft: retakesLeft - 1 };
+              : { photos: photos.with(retakeIndex, event.output), retaken: retaken + 1 };
           }),
         },
         onError: {
@@ -210,38 +318,38 @@ export const sessionMachine = setup({
     },
     captured: {
       // Jeda singkat supaya tamu sempat melihat kilatan dan berganti pose.
-      after: { 600: [{ guard: 'needsMore', target: 'countdown' }, { target: 'editing' }] },
+      after: { 600: [{ guard: 'reviews', target: 'reviewing' }, { target: 'advancing' }] },
       on: {
         CANCEL: [
-          { guard: 'retaking', target: 'editing' },
+          { guard: 'retaking', target: 'reviewing' },
           { target: 'idle', actions: ['discard', 'clear'] },
         ],
       },
     },
+    /** Tamu melihat fotonya, lalu memakainya atau mengulang. */
+    reviewing: {
+      after: { review: 'advancing' },
+      on: {
+        KEEP: 'advancing',
+        RETAKE: {
+          guard: 'canRetake',
+          target: 'countdown',
+          actions: assign({ retakeIndex: ({ context }) => context.photos.length - 1, error: null }),
+        },
+      },
+    },
+    advancing: {
+      entry: 'nextPhoto',
+      always: [{ guard: 'needsMore', target: 'countdown' }, { target: 'editing' }],
+    },
     editing: {
-      entry: 'stopRetake',
-      after: { [EDIT_MS]: 'composing' },
+      after: { edit: 'composing' },
       on: {
         LOOK: {
           // Masuk ulang supaya batas waktunya mulai dari awal lagi.
           target: 'editing',
           reenter: true,
-          actions: [
-            assign({
-              session: ({ context, event }) =>
-                context.session && {
-                  ...context.session,
-                  frame: event.frame ?? context.session.frame,
-                  filter: event.filter ?? context.session.filter,
-                },
-            }),
-            'saveLook',
-          ],
-        },
-        RETAKE: {
-          guard: 'canRetake',
-          target: 'countdown',
-          actions: assign({ retakeIndex: ({ event }) => event.index, error: null }),
+          actions: ['look', 'saveLook'],
         },
         FINISH: { target: 'composing', actions: assign({ error: null }) },
         CANCEL: { target: 'idle', actions: ['discard', 'clear'] },
@@ -258,34 +366,38 @@ export const sessionMachine = setup({
         // Fotonya masih ada, jadi tamu kembali ke layar edit, bukan mengulang dari awal.
         onError: {
           target: 'editing',
-          actions: {
-            type: 'keepError',
-            params: ({ event }: { event: { error: unknown } }) => event.error,
-          },
+          actions: [
+            {
+              type: 'keepError',
+              params: ({ event }: { event: { error: unknown } }) => event.error,
+            },
+            assign({
+              deadline: ({ context }) =>
+                context.deadline && Math.max(context.deadline, performance.now() + RECOVER_MS),
+            }),
+          ],
         },
       },
     },
     result: {
       on: {
         RESET: { target: 'idle', actions: 'clear' },
-        AGREE: {
-          target: 'opening',
-          actions: [
-            'clear',
-            assign(({ event }) => ({
-              session: event.session,
-              video: event.video,
-              retakesLeft: event.retakes,
-            })),
-          ],
-        },
+        AGREE: [
+          { guard: 'ownFrame', target: 'opening', actions: ['clear', 'begin'] },
+          { target: 'framing', actions: ['clear', 'begin'] },
+        ],
       },
     },
     failed: {
+      entry: assign({ pausedAt: () => performance.now() }),
+      exit: assign({
+        deadline: ({ context }) =>
+          context.deadline && context.deadline + performance.now() - context.pausedAt,
+      }),
       on: {
         RETRY: { target: 'countdown', actions: assign({ error: null }) },
         CANCEL: [
-          { guard: 'retaking', target: 'editing', actions: 'stopRetake' },
+          { guard: 'retaking', target: 'reviewing' },
           { target: 'idle', actions: ['discard', 'clear'] },
         ],
       },

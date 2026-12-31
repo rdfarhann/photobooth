@@ -8,6 +8,7 @@ import type { CameraState } from '../camera-ui/use-camera';
 import { compose, usesWorker } from '../imaging-client/compose';
 import { COUNTDOWNS } from '../settings';
 import { setSound, soundOn } from '../sound';
+import { printerOn, setPrinter } from './print';
 import { evaluate, LIMITS, percentile, type Measurements } from './device-report';
 
 const COMPOSE_RUNS = 20;
@@ -22,6 +23,7 @@ export function CheckScreen({ camera, countdown, onCountdown }: Props) {
   const linked = useBoothLink().config !== null;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [sound, setSoundState] = useState(soundOn);
+  const [printer, setPrinterState] = useState(printerOn);
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
   const [result, setResult] = useState<Measurements | null>(null);
@@ -144,6 +146,17 @@ export function CheckScreen({ camera, countdown, onCountdown }: Props) {
             }}
           />
           <span>Suara saat hitung mundur</span>
+        </label>
+        <label className="tick">
+          <input
+            type="checkbox"
+            checked={printer}
+            onChange={(e) => {
+              setPrinterState(e.target.checked);
+              setPrinter(e.target.checked);
+            }}
+          />
+          <span>Tamu bisa mencetak sendiri</span>
         </label>
         <button
           type="button"

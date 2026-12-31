@@ -13,6 +13,7 @@ import { useOverlays } from '../edit/overlays';
 import { compose } from '../imaging-client/compose';
 import { setLanguage, useTexts } from '../lang';
 import {
+  progressOf,
   sessionMachine,
   type CaptureInput,
   type Composed,
@@ -22,14 +23,17 @@ import { recount, resumed, safely, settle, store, useStorage } from '../session-
 import { newSession, type BoothTemplate } from '../session-store/store';
 import { sendNow } from '../sync/sync';
 import { playShutter, playTick, wakeSound } from '../sound';
+import { limitOf } from '../session-machine/limit';
+import { Clock } from './Clock';
 import { EditScreen } from './EditScreen';
+import { FrameScreen } from './FrameScreen';
 import { InterruptedDialog } from './InterruptedDialog';
 import { OpeningScreen } from './OpeningScreen';
 import { ResultScreen } from './ResultScreen';
+import { ReviewActions } from './ReviewActions';
 import { SetupScreen } from './SetupScreen';
 import { useObjectUrl } from './use-object-url';
 
-const DEMO_RETAKES = 3;
 const demoTemplates: BoothTemplate[] = builtinLayouts.map(({ id, ...layout }) => ({
   ...layout,
   id,
@@ -114,20 +118,28 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
   const { interrupted } = useStorage();
   const overlays = useOverlays();
   const templates = useMemo(() => templatesOf(config, overlays), [config, overlays]);
-  const retakes = config?.event?.maxRetakes ?? DEMO_RETAKES;
+  const limit = limitOf(config?.event);
   const [state, send] = useMachine(boothMachine, { input: { countdownSeconds } });
-  const { photos, result, remaining, session, retakeIndex, retakesLeft, error } = state.context;
+  const { photos, result, remaining, session, retakeIndex, deadline, error } = state.context;
   const idle = state.matches('idle');
-  const inRoom = ['opening', 'countdown', 'capturing', 'captured', 'failed'].some((s) =>
-    state.matches(s as 'opening'),
-  );
+  const inRoom = [
+    'opening',
+    'ready',
+    'countdown',
+    'capturing',
+    'captured',
+    'reviewing',
+    'failed',
+  ].some((s) => state.matches(s as 'opening'));
 
   useEffect(() => {
     if (idle) void recount(config);
   }, [idle, config]);
+  // Diperiksa lagi setiap hitungan mulai, karena kamera bisa terlepas saat tamu mengecek foto.
+  const counting = state.matches('countdown');
   useEffect(() => {
     if (camera.error) send({ type: 'CAMERA_LOST' });
-  }, [camera.error, send]);
+  }, [camera.error, counting, send]);
 
   const reset = useCallback(() => {
     send({ type: 'RESET' });
@@ -135,18 +147,40 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
   }, [send]);
   const agree = (template: BoothTemplate, galleryOptIn: boolean) => {
     const next = newSession(config, template, galleryOptIn);
-    send({ type: 'AGREE', session: next, video: videoRef.current, retakes });
+    send({ type: 'AGREE', session: next, video: videoRef.current, limit });
   };
   const resume = async () => {
     if (!interrupted) return;
     const saved = await store.photos(interrupted);
     resumed();
     const video = videoRef.current;
-    send({ type: 'RESUME', session: interrupted, photos: saved, video, retakes });
+    send({ type: 'RESUME', session: interrupted, photos: saved, video, limit });
   };
 
   const shots = session?.template.slots.length ?? 4;
-  const current = retakeIndex ?? Math.min(photos.length, shots - 1);
+  const reviewing = state.matches('reviewing');
+  const ready = state.matches('ready');
+  const current = reviewing
+    ? photos.length - 1
+    : (retakeIndex ?? Math.min(photos.length, shots - 1));
+  const reviewUrl = useObjectUrl(reviewing ? photos[current] : undefined);
+  const keep = useCallback(() => {
+    send({ type: 'KEEP' });
+  }, [send]);
+  const retake = useCallback(() => {
+    send({ type: 'RETAKE' });
+  }, [send]);
+  useEffect(() => {
+    if (!ready) return;
+    // Tombol maju di remote presentasi.
+    const press = (e: KeyboardEvent) => {
+      if (e.key === 'PageDown' && !e.repeat) send({ type: 'SHOOT' });
+    };
+    window.addEventListener('keydown', press);
+    return () => {
+      window.removeEventListener('keydown', press);
+    };
+  }, [ready, send]);
   const slot = session?.template.slots[current];
   const slotSize = slot && slotToPixels(slot, session.template.canvas);
   const half = Math.ceil(shots / 2);
@@ -161,10 +195,19 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
   return (
     <>
       {/* Bilik selalu terpasang di belakang layar lain, jadi kamera sudah siap saat tirai dibuka. */}
-      <div className="screen room" inert={!inRoom}>
+      <div className="screen room" role={inRoom ? 'main' : undefined} inert={!inRoom}>
         <p className="lens">
-          {t.lens} <span aria-hidden="true" />
+          {reviewing ? (
+            t.check
+          ) : ready ? (
+            t.getReady
+          ) : (
+            <>
+              {t.lens} <span aria-hidden="true" />
+            </>
+          )}
         </p>
+        {inRoom && deadline !== null && !state.matches('failed') && <Clock deadline={deadline} />}
         <div className="room-row">
           {lamps(0, half)}
           <CameraStage
@@ -177,6 +220,7 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
                 {remaining}
               </div>
             )}
+            {reviewUrl && <img className="review" src={reviewUrl} alt={t.reviewAlt(current + 1)} />}
             {state.matches('captured') && <div className="flash" key={photos.length} />}
             {state.matches('failed') &&
               (camera.error ? (
@@ -202,21 +246,42 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
         </div>
         <div className="room-foot">
           <span>
-            {retakeIndex !== null
+            {retakeIndex !== null && !reviewing
               ? t.retaking(retakeIndex + 1)
-              : photos.length < shots
-                ? t.photoOf(photos.length + 1, shots)
-                : t.finished}
+              : t.photoOf(current + 1, shots)}
           </span>
-          <button
-            type="button"
-            className="button quiet"
-            onClick={() => {
-              send({ type: 'CANCEL' });
-            }}
-          >
-            {t.cancel}
-          </button>
+          {reviewing ? (
+            <ReviewActions
+              progress={progressOf(state.context)}
+              next={photos.length < shots ? t.nextPhoto(photos.length + 1) : t.nextFilter}
+              onKeep={keep}
+              onRetake={retake}
+            />
+          ) : (
+            <div className="review-actions">
+              <button
+                type="button"
+                className="button quiet"
+                onClick={() => {
+                  send({ type: 'CANCEL' });
+                }}
+              >
+                {t.cancel}
+              </button>
+              {ready && (
+                <button
+                  type="button"
+                  className="button big"
+                  autoFocus
+                  onClick={() => {
+                    send({ type: 'SHOOT' });
+                  }}
+                >
+                  {t.shoot}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -254,18 +319,30 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
           }}
         />
       )}
+      {state.matches('framing') && session && (
+        <FrameScreen
+          session={session}
+          deadline={deadline}
+          onChoose={(frame) => {
+            send({ type: 'LOOK', frame });
+          }}
+          onNext={() => {
+            send({ type: 'NEXT' });
+          }}
+          onBack={() => {
+            send({ type: 'BACK' });
+          }}
+        />
+      )}
       {(state.matches('editing') || state.matches('composing')) && session && (
         <>
           <EditScreen
             session={session}
             photos={photos}
-            retakesLeft={retakesLeft}
+            deadline={deadline}
             failed={error !== null}
-            onLook={(change) => {
-              send({ type: 'LOOK', ...change });
-            }}
-            onRetake={(index) => {
-              send({ type: 'RETAKE', index });
+            onFilter={(filter) => {
+              send({ type: 'LOOK', filter });
             }}
             onFinish={() => {
               send({ type: 'FINISH' });

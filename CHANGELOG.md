@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.8.1 — Urutan sesi: frame, foto, warna, cetak
+
+- Tamu memilih frame sebelum memotret. Layar ini dilewati bila penyelenggara memakai frame sendiri.
+- Hitung mundur pertama baru mulai setelah tamu menekan **Ambil foto**.
+- Layar tinjau memakai tombol **Ulang foto** dan **Lanjut foto 2**. **Ulang foto** langsung menghitung mundur.
+- Setiap foto punya hak mengulang yang sama. Pada sesi berbatas waktu, booth menyisihkan waktu mengulang untuk foto berikutnya.
+- Foto yang tidak dijawab dipakai setelah 20 detik (sebelumnya 10).
+- Setelah semua foto selesai, tamu hanya memilih warna film.
+- Tombol **Cetak** di layar hasil. Booth tanpa printer bisa menyembunyikannya di **Cek perangkat**.
+- Tidak ada migrasi baru.
+
+## 0.8.0 — Cek setiap foto dan batas waktu sesi
+
+- Setelah setiap foto, tamu melihat hasilnya dan memilih **Ulangi** atau **Pakai foto ini**. Tanpa jawaban dalam 10 detik, fotonya dipakai.
+- Batas sesi diatur per event di form event: **Dibatasi waktu** (1 sampai 30 menit, termasuk memilih frame), **Dibatasi jumlah ulang** per foto, atau **Tanpa batas**. Event baru memakai 3 menit.
+- Sisa waktu tampil di bilik dan di layar pilih frame. Strip selalu lengkap dan jadi sebelum waktunya habis.
+- Jumlah ulang 0 berarti foto diambil beruntun seperti versi sebelumnya.
+- Remote presentasi bisa memakai foto (maju) atau mengulangnya (mundur).
+- Event yang sudah ada tetap memakai batas jumlah ulang. Angkanya sekarang berlaku per foto, bukan per sesi.
+- Satu migrasi baru: jalankan `pnpm db:migrate`.
+
+## 0.7.1 — Ukuran dan tata letak booth
+
+- Tombol dan tulisan membesar lebih pelan daripada foto, jadi tidak lagi terlalu besar di layar Full HD ke atas. Strip dan gambar kamera tetap memakai tinggi layar.
+- Tombol utama dan pendampingnya sejajar dalam satu baris di layar persetujuan dan layar edit.
+- Layar tegak mendapat susunan sendiri: gambar di atas, pilihan di bawah.
+- Tes baru memeriksa setiap layar tamu di 10 ukuran, dari 1024×600 sampai 3840×2160: tidak ada tombol yang terpotong, bertumpuk, atau terlalu kecil.
+- Halaman depan galeri menjelaskan bahwa foto dibuka lewat kode QR.
+
 ## 0.7.0 — Phase 6: foto terkirim, QR, dan galeri
 
 - Layar hasil menampilkan kode QR. Tamu membuka foto di ponsel, menyimpan strip dan foto satuan, membagikan tautan, atau menghapusnya.

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { begin, finish, linkBooth, stored } from './booth-fixture';
+import { finish, linkBooth, stored } from './booth-fixture';
 
 const SESSIONS = Number(process.env.SOAK);
 
@@ -8,7 +8,10 @@ test(`${SESSIONS} sesi berturut-turut`, async ({ page, context }) => {
   test.setTimeout(SESSIONS * 20_000);
   const problems: string[] = [];
   page.on('pageerror', (e) => problems.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  page.on('console', (m) => {
+    // Server tiruan di tes ini selalu menjawab sibuk.
+    if (m.type() === 'error' && !m.text().includes('503')) problems.push(m.text());
+  });
   await linkBooth(context);
   await page.clock.install();
   await page.goto('/');
@@ -31,19 +34,24 @@ test(`${SESSIONS} sesi berturut-turut`, async ({ page, context }) => {
   for (let i = 0; i < SESSIONS; i++) {
     await reach('.opening');
     await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeEnabled();
-    await begin(page);
-    await reach('.edit');
+    await page.getByRole('button', { name: 'Mulai foto' }).click();
+    await page.getByRole('button', { name: 'Setuju, mulai' }).click();
+    await page
+      .locator('.framing input')
+      .nth(i % 4)
+      .check();
+    await page.getByRole('button', { name: 'Pakai frame ini' }).click();
+    await reach('.room .big');
+    await page.getByRole('button', { name: 'Ambil foto' }).click();
     if (i % 3 === 0) {
-      await page.getByRole('button', { name: 'Ulangi foto 1' }).click();
-      await reach('.edit');
+      await reach('.review');
+      await page.getByRole('button', { name: 'Ulang foto' }).click();
     }
+    // Sisanya dipakai sendiri setelah hitungannya habis.
+    await reach('.edit');
     await page
       .locator('.filters input')
       .nth(i % 6)
-      .check();
-    await page
-      .locator('.frames input')
-      .nth(i % 4)
       .check();
     await finish(page);
     await reach('.result');

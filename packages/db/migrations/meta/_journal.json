@@ -50,6 +50,13 @@
       "when": 1798612275349,
       "tag": "0006_fungsi_file_dan_galeri",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798705751637,
+      "tag": "0007_batas_sesi",
+      "breakpoints": true
     }
   ]
 }

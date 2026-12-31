@@ -46,6 +46,11 @@ const eventFields = {
   endsAt: time,
   timezone,
   retentionDays: z.number().int().min(1).max(90),
+  /** Yang membatasi satu sesi tamu: waktu, jumlah ulang per foto, atau tidak dibatasi. */
+  sessionLimit: z.enum(['time', 'retakes', 'free']),
+  /** Termasuk memilih frame dan warna film. Berlaku bila `sessionLimit` adalah `time`. */
+  sessionMinutes: z.number().int().min(1).max(30),
+  /** Per foto. Berlaku bila `sessionLimit` adalah `retakes`; nol berarti foto beruntun. */
   maxRetakes: z.number().int().min(0).max(5),
   shareRawPhotos: z.boolean(),
   branding: brandingSchema,
@@ -60,7 +65,9 @@ export const createEventSchema = z
     ...eventFields,
     timezone: timezone.default('Asia/Jakarta'),
     retentionDays: eventFields.retentionDays.default(30),
-    maxRetakes: eventFields.maxRetakes.default(1),
+    sessionLimit: eventFields.sessionLimit.default('time'),
+    sessionMinutes: eventFields.sessionMinutes.default(3),
+    maxRetakes: eventFields.maxRetakes.default(2),
     shareRawPhotos: z.boolean().default(true),
     branding: brandingSchema.default({}),
   })

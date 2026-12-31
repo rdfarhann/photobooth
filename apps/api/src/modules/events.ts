@@ -58,6 +58,8 @@ async function present(tx: Transaction, rows: EventRow[]) {
     endsAt: r.endsAt.toISOString(),
     timezone: r.timezone,
     retentionDays: r.retentionDays,
+    sessionLimit: r.sessionLimit,
+    sessionMinutes: r.sessionMinutes,
     maxRetakes: r.maxRetakes,
     shareRawPhotos: r.shareRawPhotos,
     branding: r.branding,

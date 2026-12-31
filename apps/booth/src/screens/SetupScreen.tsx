@@ -1,44 +1,12 @@
-import { strip4 } from '@photobooth/contracts';
-import { slotToPixels } from '@photobooth/imaging';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useBoothLink } from '../booth-link/store';
 import { eventVariables } from '../edit/look';
 import { overlayOf } from '../edit/overlays';
 import { PreviewCanvas } from '../edit/PreviewCanvas';
+import { limitOf } from '../session-machine/limit';
+import { samplesFor, useSamplePhotos } from '../edit/samples';
 import { useTexts } from '../lang';
 import { retentionDays, type BoothTemplate } from '../session-store/store';
-
-/** Foto contoh untuk pratinjau susunan, dipotong dari gambar di layar pembuka. */
-function useSamplePhotos(): ImageBitmap[] {
-  const [photos, setPhotos] = useState<ImageBitmap[]>([]);
-  useEffect(() => {
-    let active = true;
-    let created: ImageBitmap[] = [];
-    const image = new Image(strip4.canvas.width, strip4.canvas.height);
-    image.src = '/contoh-strip.svg';
-    void image
-      .decode()
-      .then(() =>
-        Promise.all(
-          strip4.slots.map((slot) => {
-            const { x, y, w, h } = slotToPixels(slot, strip4.canvas);
-            return createImageBitmap(image, x, y, w, h);
-          }),
-        ),
-      )
-      .then((all) => {
-        created = all;
-        if (active) setPhotos(all);
-      })
-      // Tanpa contoh, kartunya tetap bisa dipilih dari namanya.
-      .catch(() => undefined);
-    return () => {
-      active = false;
-      for (const photo of created) photo.close();
-    };
-  }, []);
-  return photos;
-}
 
 interface Props {
   templates: BoothTemplate[];
@@ -58,13 +26,14 @@ export function SetupScreen({ templates, onAgree, onBack }: Props) {
       templates.map(({ id, overlayId }) => [id, { variables, overlay: overlayOf(overlayId) }]),
     );
   }, [templates]);
+  const limit = limitOf(config?.event);
   const template = templates.find((x) => x.id === chosen);
 
   return (
     <main className="screen setup" data-single={templates.length === 1}>
       <fieldset className="layouts">
         <legend>
-          <h1>{t.chooseLayout}</h1>
+          <h1>{templates.length === 1 ? t.layout : t.chooseLayout}</h1>
         </legend>
         <div>
           {templates.map((item) => (
@@ -79,11 +48,7 @@ export function SetupScreen({ templates, onAgree, onBack }: Props) {
               />
               <PreviewCanvas
                 template={item}
-                bitmaps={
-                  samples.length > 0
-                    ? item.slots.map((_, i) => samples[i % 4]).filter((b) => b !== undefined)
-                    : []
-                }
+                bitmaps={samplesFor(item, samples)}
                 look={looks.get(item.id) ?? {}}
                 box={{ width: 9.4, height: 19 }}
               />
@@ -101,6 +66,7 @@ export function SetupScreen({ templates, onAgree, onBack }: Props) {
       >
         <div className="ticket">
           <h2>{t.beforeStart}</h2>
+          {limit.kind === 'time' && <p>{t.sessionTime(limit.seconds / 60)}</p>}
           {config ? (
             <>
               <p>{t.consentKeep(retentionDays(config))}</p>
@@ -123,12 +89,14 @@ export function SetupScreen({ templates, onAgree, onBack }: Props) {
             </label>
           )}
         </div>
-        <button type="submit" className="button big" autoFocus>
-          {t.agree}
-        </button>
-        <button type="button" className="button quiet" onClick={onBack}>
-          {t.back}
-        </button>
+        <div className="consent-actions">
+          <button type="button" className="button quiet" onClick={onBack}>
+            {t.back}
+          </button>
+          <button type="submit" className="button big" autoFocus>
+            {t.agree}
+          </button>
+        </div>
       </form>
     </main>
   );

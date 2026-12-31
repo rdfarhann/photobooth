@@ -2,7 +2,7 @@ import { chromium, expect, test } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { begin, finish, linkBooth, stored, toEdit } from './booth-fixture';
+import { begin, finish, keep, linkBooth, stored, toEdit } from './booth-fixture';
 
 test('booth terbuka dan menyelesaikan sesi tanpa internet', async ({ page, context }) => {
   await linkBooth(context);
@@ -11,9 +11,8 @@ test('booth terbuka dan menyelesaikan sesi tanpa internet', async ({ page, conte
   await context.unrouteAll();
   await context.setOffline(true);
   await page.reload();
-  await begin(page, 'Strip 4 foto');
+  await begin(page, 'Strip 4 foto', 'Rol film');
   await toEdit(page);
-  await page.getByRole('radio', { name: 'Rol film' }).check();
   await finish(page);
   await expect(page.getByRole('heading', { name: 'Ini strip kalian!' })).toBeVisible();
   const [session] = await stored(page);
@@ -27,7 +26,10 @@ test('halaman yang ditutup di tengah sesi bisa dilanjutkan', async ({ page, cont
   await linkBooth(context);
   await page.goto('/');
   await begin(page);
-  await expect(page.getByAltText('Foto 2')).toBeVisible({ timeout: 20_000 });
+  await keep(page);
+  await expect(page.getByRole('img', { name: 'Foto 2', exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await page.close();
 
   const next = await context.newPage();
@@ -35,6 +37,7 @@ test('halaman yang ditutup di tengah sesi bisa dilanjutkan', async ({ page, cont
   await expect(next.getByRole('heading', { name: 'Sesi tadi terputus' })).toBeVisible();
   await next.getByRole('button', { name: 'Lanjutkan' }).click();
   await expect(next.getByText('Foto 3 dari 4')).toBeVisible();
+  await next.getByRole('button', { name: 'Ambil foto' }).click();
   await toEdit(next);
   await next.close();
 
@@ -63,7 +66,11 @@ test('browser yang dimatikan paksa tidak menghilangkan foto', async ({}, info) =
   };
   const first = await open();
   await begin(first.page);
-  await expect(first.page.getByAltText('Foto 3')).toBeVisible({ timeout: 20_000 });
+  await keep(first.page);
+  await keep(first.page);
+  await expect(first.page.getByRole('img', { name: 'Foto 3', exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   const saved = await stored(first.page);
   // Seluruh proses Chrome dihentikan, sama seperti laptop yang mendadak mati.
   const session = await first.context.newCDPSession(first.page);
@@ -76,6 +83,7 @@ test('browser yang dimatikan paksa tidak menghilangkan foto', async ({}, info) =
   const kept = (await stored(second.page))[0]?.files ?? {};
   expect(kept).toEqual(saved[0]?.files);
   await second.page.getByRole('button', { name: 'Lanjutkan' }).click();
+  await second.page.getByRole('button', { name: 'Ambil foto' }).click();
   await toEdit(second.page);
   await second.context.close();
 });

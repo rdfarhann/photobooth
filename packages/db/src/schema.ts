@@ -113,6 +113,11 @@ export const events = app.table(
     endsAt: time('ends_at').notNull(),
     timezone: text('timezone').notNull(),
     retentionDays: integer('retention_days').notNull(),
+    // Nilai bawaannya untuk event dari sebelum pilihan ini ada.
+    sessionLimit: text('session_limit', { enum: ['time', 'retakes', 'free'] })
+      .notNull()
+      .default('retakes'),
+    sessionMinutes: integer('session_minutes').notNull().default(3),
     maxRetakes: integer('max_retakes').notNull(),
     shareRawPhotos: boolean('share_raw_photos').notNull(),
     branding: jsonb('branding').$type<{ accent?: string; headline?: string }>().notNull(),
@@ -125,6 +130,8 @@ export const events = app.table(
     check('events_tier', sql`${t.tier} in ('free', 'paid')`),
     check('events_time', sql`${t.endsAt} > ${t.startsAt}`),
     check('events_retention', sql`${t.retentionDays} between 1 and 90`),
+    check('events_session_limit', sql`${t.sessionLimit} in ('time', 'retakes', 'free')`),
+    check('events_session_minutes', sql`${t.sessionMinutes} between 1 and 30`),
     check('events_retakes', sql`${t.maxRetakes} between 0 and 5`),
     tenantPolicy(t.orgId),
     // Event berbayar hanya lewat app.activate_event().

@@ -11,7 +11,7 @@ import { hashPin } from './pin';
 
 const KEY = 'booth.link';
 const HEARTBEAT_MS = 60_000;
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.8.1';
 
 const linkSchema = z.object({
   token: z.string(),
@@ -31,15 +31,22 @@ export interface BoothLink {
   revoked: boolean;
 }
 
-/** Data dari versi sebelumnya belum punya dua isian ini. Nilainya datang pada pembaruan pertama. */
+/** Data dari versi sebelumnya belum punya beberapa isian ini. Nilainya datang pada pembaruan pertama. */
 function upgrade(saved: unknown): unknown {
-  const old = saved as { config?: { galleryUrl?: string; templates?: object[] } } | null;
+  const old = saved as {
+    config?: { galleryUrl?: string; event?: object | null; templates?: object[] };
+  } | null;
   if (!old?.config) return saved;
   return {
     ...old,
     config: {
       galleryUrl: '',
       ...old.config,
+      event: old.config.event && {
+        sessionLimit: 'retakes',
+        sessionMinutes: 3,
+        ...old.config.event,
+      },
       templates: old.config.templates?.map((template) => ({ frame: null, ...template })),
     },
   };
