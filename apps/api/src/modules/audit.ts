@@ -8,9 +8,10 @@ export async function audit(
   actor: Actor,
   action: string,
   targetId: string,
+  note?: string,
 ): Promise<void> {
   const actorId = 'userId' in actor ? actor.userId : 'boothId' in actor ? actor.boothId : null;
   await tx
     .insert(schema.auditLogs)
-    .values({ id: uuidv7(), orgId, actorType: actor.type, actorId, action, targetId });
+    .values({ id: uuidv7(), orgId, actorType: actor.type, actorId, action, targetId, note });
 }

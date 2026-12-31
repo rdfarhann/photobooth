@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { freeBytes, refresh, unpair, useBoothLink } from '../booth-link/store';
+import { freeBytes, refresh, unpair, useBoothLink, useClosed } from '../booth-link/store';
 import { useOverlays } from '../edit/overlays';
 import { retryRefused } from '../sync/sync';
 import { installUpdate, useUpdateWaiting } from '../pwa';
@@ -14,14 +14,24 @@ interface Row {
   help: string;
 }
 
+const CLOSED = {
+  expired: 'Sudah habis',
+  suspended: 'Dihentikan sementara',
+  offline: 'Perlu tersambung ke internet',
+} as const;
+const date = (at: string) =>
+  new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(at));
+
 export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave: () => void }) {
   const { config, online, revoked } = useBoothLink();
   const storage = useStorage();
+  const closed = useClosed(storage.localSessions);
   const overlays = useOverlays();
   const updateWaiting = useUpdateWaiting();
   const [free, setFree] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [openedAt] = useState(Date.now);
 
   useEffect(() => {
     void recount(config);
@@ -31,7 +41,7 @@ export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave:
   }, []);
   if (!config) return null;
 
-  const { event, limits } = config;
+  const { event, limits, access } = config;
   const used = limits.sessionsUsed + storage.localSessions;
   const rows: Row[] = [
     {
@@ -62,12 +72,31 @@ export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave:
       value:
         limits.maxSessions === null
           ? 'Tidak dibatasi'
-          : `${used} dari ${limits.maxSessions} sesi gratis`,
+          : `${used} dari ${limits.maxSessions} sesi ${limits.limitedUntil ? 'percobaan' : 'gratis'}`,
       good: limits.maxSessions === null || used < limits.maxSessions,
-      help: 'Ajukan paket berbayar di dashboard supaya tamu bisa berfoto lagi.',
+      help: limits.limitedUntil
+        ? 'Batas ini lepas sendiri saat event mulai.'
+        : 'Pilih paket di dashboard supaya tamu bisa berfoto lagi.',
     },
   ];
 
+  if (access.paidUntil || closed) {
+    const until = access.paidUntil;
+    const soon = until !== null && Date.parse(until) - openedAt < 7 * 86_400_000;
+    const reminding = event?.kind === 'booth' && soon;
+    rows.push({
+      label: 'Masa aktif',
+      value:
+        closed && closed !== 'full' ? CLOSED[closed] : until ? `Sampai ${date(until)}` : 'Aktif',
+      good: !reminding && (closed === null || closed === 'full'),
+      help:
+        closed === 'offline'
+          ? `Booth tetap harus terhubung minimal sekali dalam ${access.offlineDays ?? 7} hari. Sambungkan internet, lalu tekan Perbarui data event.`
+          : closed === 'suspended'
+            ? 'Hubungi sawostudio. Foto yang sudah ada tetap bisa dibuka.'
+            : 'Perpanjang di dashboard, menu Paket & tagihan. Setelah aktif, tekan Perbarui data event.',
+    });
+  }
   rows.push({
     label: 'Kiriman foto',
     value:
@@ -100,6 +129,7 @@ export function PanelScreen({ camera, onLeave }: { camera: CameraState; onLeave:
   const ready =
     camera.stream !== null &&
     !revoked &&
+    closed === null &&
     event !== null &&
     config.templates.length > missingFrames.length;
   const start = () => {

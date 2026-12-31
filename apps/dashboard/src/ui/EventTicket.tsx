@@ -17,8 +17,14 @@ export function EventTicket({
   return (
     <article className="event-ticket">
       <div className="stub" aria-hidden="true">
-        <strong>{dayOf(event.startsAt, event.timezone)}</strong>
-        <span>{monthOf(event.startsAt, event.timezone)}</span>
+        {event.kind === 'booth' ? (
+          <span className="stub-word">Booth tetap</span>
+        ) : (
+          <>
+            <strong>{dayOf(event.startsAt, event.timezone)}</strong>
+            <span>{monthOf(event.startsAt, event.timezone)}</span>
+          </>
+        )}
       </div>
       <div className="event-ticket-body">
         <div>

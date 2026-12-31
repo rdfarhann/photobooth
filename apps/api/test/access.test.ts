@@ -44,9 +44,19 @@ describe('matriks izin', () => {
     'PUT /v1/events/{id}/templates': managers,
     'POST /v1/events/{id}/publish': managers,
     'POST /v1/events/{id}/duplicate': managers,
-    'POST /v1/events/{id}/activation-request': managers,
-    'GET /v1/admin/activations': ['platformAdmin'],
-    'POST /v1/admin/activations/{eventId}': ['platformAdmin'],
+    'GET /v1/plans': signedIn,
+    'GET /v1/orders': managers,
+    'POST /v1/events/{id}/orders': managers,
+    'GET /v1/summary': team,
+    'GET /v1/admin/summary': ['platformAdmin'],
+    'GET /v1/admin/orders': ['platformAdmin'],
+    'POST /v1/admin/orders/{id}/activation': ['platformAdmin'],
+    'POST /v1/admin/orders/{id}/rejection': ['platformAdmin'],
+    'GET /v1/admin/customers': ['platformAdmin'],
+    'GET /v1/admin/customers/{id}': ['platformAdmin'],
+    'PUT /v1/admin/customers/{id}/suspension': ['platformAdmin'],
+    'PUT /v1/admin/events/{id}/plan': ['platformAdmin'],
+    'PUT /v1/admin/plans/{id}': ['platformAdmin'],
     'GET /v1/layouts': team,
     'GET /v1/templates': team,
     'POST /v1/templates': managers,
@@ -164,8 +174,7 @@ describe('token login', () => {
   });
 
   it('platform admin wajib verifikasi dua langkah', async () => {
-    const path = `/v1/admin/activations/${api.a.eventId}`;
-    const r = await api.call('adminWithout2fa', 'POST', path, { paymentReference: 'TRF-1' });
+    const r = await api.call('adminWithout2fa', 'GET', '/v1/admin/summary');
     expect([r.status, code(r)]).toEqual([403, 'TWO_FACTOR_REQUIRED']);
   });
 });
@@ -307,19 +316,6 @@ describe('organisasi dan anggota', () => {
   });
 });
 
-it('admin platform melihat pengajuan semua organisasi sampai diaktifkan', async () => {
-  const { id } = (await api.call('ownerA', 'POST', '/v1/events', newEvent({ name: 'Ajukan' })))
-    .json;
-  await api.call('ownerA', 'POST', `/v1/events/${id}/activation-request`);
-  const path = '/v1/admin/activations';
-  const waiting = async () =>
-    (await api.call('platformAdmin', 'GET', path)).json.find((p: Json) => p.eventId === id);
-  expect(await waiting()).toMatchObject({ eventName: 'Ajukan', requestedBy: 'a@contoh.test' });
-  expect((await api.call('fakeAdmin', 'GET', path)).status).toBe(403);
-  await api.call('platformAdmin', 'POST', `${path}/${id}`, { paymentReference: 'TRF-9' });
-  expect(await waiting()).toBeUndefined();
-});
-
 describe('pairing booth', () => {
   it('kode ditukar dengan token yang langsung bisa dipakai', async () => {
     const value = await createCode();
@@ -376,9 +372,7 @@ describe('pairing booth', () => {
     const event = (await api.call('ownerA', 'POST', '/v1/events', newEvent())).json;
     const path = `/v1/events/${event.id}`;
     await api.call('ownerA', 'PUT', `${path}/templates`, { templateIds: [api.a.templateId] });
-    await api.call('platformAdmin', 'POST', `/v1/admin/activations/${event.id}`, {
-      paymentReference: 'TRF-2',
-    });
+    await api.buy('ownerA', event.id as string);
     await api.call('ownerA', 'POST', `${path}/publish`);
     const second = (await pair(await createCode(event.id, 'Booth taman'), first.token)).json;
     expect(second.boothId).toBe(first.boothId);
@@ -422,9 +416,7 @@ describe('paket gratis', () => {
     const second = await publish('ownerA', templateId, june);
     expect(code(second.result)).toBe('FREE_QUOTA_USED');
 
-    await api.call('platformAdmin', 'POST', `/v1/admin/activations/${second.id}`, {
-      paymentReference: 'TRF-3',
-    });
+    await api.buy('ownerA', second.id as string);
     const paid = await api.call('ownerA', 'POST', `/v1/events/${second.id}/publish`);
     expect(paid.status).toBe(200);
 
@@ -453,16 +445,20 @@ describe('paket gratis', () => {
       maxSessions: FREE_PLAN.sessionsPerEvent,
       sessionsUsed: 1,
       watermark: true,
+      limitedUntil: null,
     });
     const body = sessionBody(api.b);
     const sent = await api.call('boothB', 'POST', '/v1/booth/sessions', body);
     const days = (iso: string) => Math.round((Date.parse(iso) - Date.now()) / 86_400_000);
     expect(days(sent.json.expiresAt)).toBe(7);
 
-    await api.call('platformAdmin', 'POST', `/v1/admin/activations/${api.b.eventId}`, {
-      paymentReference: 'TRF-4',
+    await api.buy('ownerB', api.b.eventId);
+    expect(await limits()).toEqual({
+      maxSessions: null,
+      sessionsUsed: 2,
+      watermark: false,
+      limitedUntil: null,
     });
-    expect(await limits()).toEqual({ maxSessions: null, sessionsUsed: 2, watermark: false });
     const again = await api.call('boothB', 'POST', '/v1/booth/sessions', body);
     expect(days(again.json.expiresAt)).toBe(30);
     const [qr] = await api.db

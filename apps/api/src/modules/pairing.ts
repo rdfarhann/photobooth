@@ -18,7 +18,7 @@ import { body, createRouter, errors, idParam, ok } from '../http/router';
 import { audit } from './audit';
 import { presentEvent } from './events';
 
-const { booths, eventBooths, pairingCodes } = schema;
+const { booths, eventBooths, pairingCodes, organizations } = schema;
 
 const CODE_MINUTES = 10;
 const TOKEN_DAYS = 90;
@@ -49,8 +49,21 @@ export const pairingRoutes = createRouter()
       await withOrg(c.var.db, operator.orgId, async (tx) => {
         const event = await presentEvent(tx, eventId);
         const open = event.status === 'published' || event.status === 'live';
-        if (!open || Date.parse(event.endsAt) <= Date.now()) {
+        if (!open || (event.endsAt !== null && Date.parse(event.endsAt) <= Date.now())) {
           throw conflict('EVENT_NOT_OPEN', 'Terbitkan event dulu, dan pastikan belum berakhir.');
+        }
+        if (event.plan?.state === 'expired') {
+          throw conflict('PLAN_EXPIRED', 'Masa aktif paketnya sudah habis. Perpanjang dulu.');
+        }
+        const [org] = await tx
+          .select({ suspendedAt: organizations.suspendedAt })
+          .from(organizations)
+          .where(eq(organizations.id, operator.orgId));
+        if (org?.suspendedAt) {
+          throw conflict(
+            'ORGANIZATION_SUSPENDED',
+            'Usaha ini dihentikan sementara oleh sawostudio.',
+          );
         }
         const id = uuidv7();
         await tx
@@ -74,7 +87,7 @@ export const pairingRoutes = createRouter()
       description:
         'Booth yang sudah punya token menyertakannya di header Authorization, supaya tetap dikenal sebagai booth yang sama.',
       request: { body: body(pairBoothSchema) },
-      responses: { 201: ok(pairedBoothSchema, 'Terhubung'), ...errors(400, 404, 422, 429) },
+      responses: { 201: ok(pairedBoothSchema, 'Terhubung'), ...errors(400, 404, 409, 422, 429) },
     }),
     async (c) => {
       const { identity } = c.var;
@@ -94,6 +107,12 @@ export const pairingRoutes = createRouter()
       );
       if (!paired) {
         throw new ApiError(404, 'INVALID_CODE', 'Kode salah atau sudah tidak berlaku.');
+      }
+      if (!paired.boothId) {
+        throw conflict(
+          'DEVICE_LIMIT',
+          'Jumlah laptop untuk paket ini sudah penuh. Cabut booth lama di dashboard, lalu ketik kode ini lagi.',
+        );
       }
       return c.json(
         { boothId: paired.boothId, token, tokenExpiresAt: tokenExpiresAt.toISOString() },

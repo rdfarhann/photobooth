@@ -139,8 +139,19 @@ export async function startApi() {
     return { status: response.status, json, headers: response.headers };
   }
 
+  /** Penyewa mengajukan paket, lalu pemilik sawostudio mengaktifkannya. */
+  async function buy(as: string, eventId: string, planId = 'event-7') {
+    const order = await call(as, 'POST', `/v1/events/${eventId}/orders`, { planId });
+    expect(order.status).toBe(201);
+    const path = `/v1/admin/orders/${order.json.id as string}/activation`;
+    const paid = await call('platformAdmin', 'POST', path, { paymentReference: 'TRF-1' });
+    expect(paid.status).toBe(204);
+    return order.json.id as string;
+  }
+
   return {
     app,
+    buy,
     db,
     close,
     a,

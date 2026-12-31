@@ -1,89 +1,107 @@
-import { FREE_PLAN, type Event } from '@photobooth/contracts';
-import { useMutation } from '@tanstack/react-query';
-import { api, eventChanged } from '../lib/api';
-import { useMe } from '../lib/event';
-import { Button, Failure, Notice } from '../ui';
+import { FREE_PLAN, type Order } from '@photobooth/contracts';
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
+import { api, queries, queryClient } from '../lib/api';
+import { phaseOf, planStateLabel, useMe } from '../lib/event';
+import { dateTime, zoneLabel } from '../lib/time';
+import { Button, Failure, Notice, toast } from '../ui';
+import { PlanCards } from '../ui/PlanCards';
 import { useEvent } from './event';
 
 export function EventActivatePage() {
   const event = useEvent();
   const { canManage, user } = useMe();
+  const { data: plans } = useSuspenseQuery(queries.plans);
   const request = useMutation({
-    mutationFn: () => api<Event>('POST', `/v1/events/${event.id}/activation-request`),
-    onSuccess: eventChanged,
+    mutationFn: (planId: string) => api<Order>('POST', `/v1/events/${event.id}/orders`, { planId }),
+    onSuccess: async (order) => {
+      toast(`${order.planName} diajukan.`);
+      await Promise.all([
+        queryClient.invalidateQueries(queries.event(event.id)),
+        queryClient.invalidateQueries({ queryKey: ['events'] }),
+        queryClient.invalidateQueries(queries.orders),
+      ]);
+    },
   });
-  if (event.tier === 'paid') {
-    return (
-      <section className="paper stack">
-        <h2>Event berbayar aktif</h2>
-        <p>
-          Sesi tidak dibatasi, strip tanpa watermark, dan foto disimpan {event.retentionDays} hari.
-          Booth yang sudah terhubung ikut berubah tanpa dihubungkan ulang.
-        </p>
-      </section>
-    );
-  }
+  const { plan, kind } = event;
+  const at = (time: string) => `${dateTime(time, event.timezone)} ${zoneLabel(event.timezone)}`;
+  const over = phaseOf(event).label === 'Selesai';
+  const offered = plans.filter((p) => p.offered && p.kind === kind);
+
   return (
     <section className="paper stack">
-      <h2>Paket event</h2>
-      <div className="table" role="region" aria-label="Perbandingan paket" tabIndex={0}>
-        <table>
-          <thead>
-            <tr>
-              <td />
-              <th scope="col">Gratis</th>
-              <th scope="col">Berbayar</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Jumlah event</th>
-              <td>{FREE_PLAN.eventsPerMonth} per bulan</td>
-              <td>Tidak dibatasi</td>
-            </tr>
-            <tr>
-              <th scope="row">Sesi per event</th>
-              <td>{FREE_PLAN.sessionsPerEvent}</td>
-              <td>Tidak dibatasi</td>
-            </tr>
-            <tr>
-              <th scope="row">Foto disimpan</th>
-              <td>{FREE_PLAN.retentionDays} hari</td>
-              <td>Sampai 90 hari</td>
-            </tr>
-            <tr>
-              <th scope="row">Watermark di strip</th>
-              <td>Ada</td>
-              <td>Tidak ada</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      {event.activationRequested ? (
-        <Notice tone="good">
-          Permintaan sudah kami terima. Harga dan petunjuk pembayaran dikirim ke email pengaju, dan
-          event aktif setelah pembayarannya kami periksa.
+      <h2>{kind === 'booth' ? 'Paket booth tetap' : 'Paket event'}</h2>
+      {plan ? (
+        <dl className="facts">
+          <div>
+            <dt>Paket</dt>
+            <dd>{plan.name}</dd>
+          </div>
+          <div>
+            <dt>Status</dt>
+            <dd>{planStateLabel(plan)}</dd>
+          </div>
+          <div>
+            <dt>Berlaku</dt>
+            <dd>
+              {at(plan.startsAt)} sampai {at(plan.endsAt)}
+            </dd>
+          </div>
+          <div>
+            <dt>{kind === 'booth' ? 'Booth' : 'Laptop'}</dt>
+            <dd>{plan.devices}</dd>
+          </div>
+        </dl>
+      ) : kind === 'booth' ? (
+        <p>Booth tetap berjalan terus selama paketnya aktif. Pilih paket sebelum menerbitkannya.</p>
+      ) : (
+        <p>
+          Event ini memakai demo gratis: {FREE_PLAN.sessionsPerEvent} sesi, foto disimpan{' '}
+          {FREE_PLAN.retentionDays} hari, dan ada tanda sawostudio di strip. Dalam satu bulan bisa
+          ada {FREE_PLAN.eventsPerMonth} event demo.
+        </p>
+      )}
+      {plan?.state === 'grace' && (
+        <Notice tone="bad">
+          Paketnya sudah habis. Booth masih menerima tamu sampai {at(plan.usableUntil)}.
         </Notice>
-      ) : canManage ? (
+      )}
+      {event.requestedPlan && (
+        <Notice tone="good">
+          {event.requestedPlan} sudah diajukan dan menunggu pemeriksaan. Petunjuk pembayaran dikirim
+          ke email pengaju.
+        </Notice>
+      )}
+      {over ? (
+        <Notice>Event ini sudah selesai, jadi paketnya tidak bisa ditambah.</Notice>
+      ) : !canManage ? (
+        <Notice>Hanya pemilik dan admin yang bisa mengajukan paket.</Notice>
+      ) : (
         <>
+          <h2>{plan ? 'Perpanjang' : 'Pilih paket'}</h2>
+          {plan && plan.state !== 'expired' && <p>Perpanjangan menyambung masa aktif sekarang.</p>}
           <p>
-            Mengajukan belum berarti membeli. Harga dan petunjuk pembayaran kami kirim ke{' '}
-            <strong>{user.email}</strong>, dan event diaktifkan setelah pembayaran diterima.
+            Mengajukan belum berarti membayar. Petunjuknya kami kirim ke{' '}
+            <strong>{user.email}</strong>, dan paket aktif setelah pembayaran diterima.
           </p>
           <Failure of={[request]} />
-          <div>
-            <Button
-              busy={request.isPending}
-              onClick={() => {
-                request.mutate();
-              }}
-            >
-              Ajukan aktivasi
-            </Button>
-          </div>
+          <PlanCards plans={offered}>
+            {(p) => (
+              <Button
+                look={event.requestedPlan === p.name ? 'quiet' : 'main'}
+                aria-label={
+                  event.requestedPlan === p.name ? `Sudah diajukan, ${p.name}` : `Ajukan ${p.name}`
+                }
+                busy={request.isPending && request.variables === p.id}
+                disabled={event.requestedPlan === p.name || request.isPending}
+                onClick={() => {
+                  request.mutate(p.id);
+                }}
+              >
+                {event.requestedPlan === p.name ? 'Sudah diajukan' : 'Ajukan'}
+              </Button>
+            )}
+          </PlanCards>
         </>
-      ) : (
-        <Notice>Hanya pemilik dan admin yang bisa mengajukan aktivasi.</Notice>
       )}
     </section>
   );

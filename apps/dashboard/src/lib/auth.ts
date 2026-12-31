@@ -11,9 +11,9 @@ export type AuthState = 'loading' | 'signed-out' | 'second-factor' | 'signed-in'
 /** Akun uji hanya dikenal server lokal, dan bagian ini tidak ikut di versi produksi. */
 export const TEST_ACCOUNTS = import.meta.env.DEV
   ? [
-      { token: 'dev-owner', label: 'Pemilik' },
-      { token: 'dev-staff', label: 'Staf' },
-      { token: 'dev-admin', label: 'Admin platform' },
+      { token: 'dev-owner', label: 'Penyewa, pemilik usaha' },
+      { token: 'dev-staff', label: 'Penyewa, staf' },
+      { token: 'dev-admin', label: 'Pemilik sawostudio' },
     ]
   : [];
 const TEST_KEY = 'dashboard.akun-uji';

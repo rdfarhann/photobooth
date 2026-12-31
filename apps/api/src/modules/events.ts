@@ -1,23 +1,16 @@
-import { createRoute, z } from '@hono/zod-openapi';
+import { createRoute } from '@hono/zod-openapi';
 import {
-  activateEventSchema,
-  activationSchema,
   createEventSchema,
   duplicateEventSchema,
   eventSchema,
   FREE_PLAN,
   page,
-  pendingActivationSchema,
   setEventTemplatesSchema,
   updateEventSchema,
 } from '@photobooth/contracts';
 import {
-  activateEvent,
-  isPlatformAdmin,
-  pendingActivations,
   schema,
   withOrg,
-  withoutOrg,
   type Transaction,
   and,
   asc,
@@ -29,14 +22,30 @@ import {
   sql,
 } from '@photobooth/db';
 import { v4 as uuidv4, v7 as uuidv7 } from 'uuid';
-import { ApiError, conflict, forbidden, notFound } from '../http/errors';
-import { operators, platformAdmins } from '../http/access';
+import { ApiError, conflict, notFound } from '../http/errors';
+import { operators } from '../http/access';
 import { decodeCursor, pageQuery, toPage } from '../http/paging';
 import { body, createRouter, errors, idParam, ok } from '../http/router';
 import { audit } from './audit';
+import { isUsable, planState, usableUntil } from './plan-state';
 
-const { events, eventTemplates, activations, galleries, templates } = schema;
+const { events, eventTemplates, orders, galleries, plans, templates } = schema;
 type EventRow = typeof events.$inferSelect;
+
+function presentPlanOf(r: EventRow, names: Map<string, string>) {
+  const state = planState(r);
+  const last = usableUntil(r);
+  if (!state || !last || !r.paidFrom || !r.paidUntil || !r.planId) return null;
+  return {
+    id: r.planId,
+    name: names.get(r.planId) ?? r.planId,
+    state,
+    startsAt: r.paidFrom.toISOString(),
+    endsAt: r.paidUntil.toISOString(),
+    usableUntil: last.toISOString(),
+    devices: r.maxDevices,
+  };
+}
 
 async function present(tx: Transaction, rows: EventRow[]) {
   const ids = rows.map((r) => r.id);
@@ -47,25 +56,31 @@ async function present(tx: Transaction, rows: EventRow[]) {
     .where(inArray(eventTemplates.eventId, ids))
     .orderBy(asc(eventTemplates.sortOrder));
   const requests = await tx
-    .select({ eventId: activations.eventId })
-    .from(activations)
-    .where(inArray(activations.eventId, ids));
-  const requested = new Set(requests.map((r) => r.eventId));
+    .select({ eventId: orders.eventId, planName: orders.planName })
+    .from(orders)
+    .where(and(inArray(orders.eventId, ids), eq(orders.status, 'requested')));
+  const requested = new Map(requests.map((r) => [r.eventId, r.planName]));
+  const names = new Map(
+    (await tx.select({ id: plans.id, name: plans.name }).from(plans)).map((p) => [p.id, p.name]),
+  );
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
     startsAt: r.startsAt.toISOString(),
-    endsAt: r.endsAt.toISOString(),
+    endsAt: r.endsAt?.toISOString() ?? null,
     timezone: r.timezone,
     retentionDays: r.retentionDays,
     sessionLimit: r.sessionLimit,
     sessionMinutes: r.sessionMinutes,
     maxRetakes: r.maxRetakes,
     shareRawPhotos: r.shareRawPhotos,
+    photoAgain: r.photoAgain,
+    kind: r.kind,
     branding: r.branding,
     status: r.status,
     tier: r.tier,
-    activationRequested: requested.has(r.id),
+    plan: presentPlanOf(r, names),
+    requestedPlan: requested.get(r.id) ?? null,
     templateIds: links.filter((l) => l.eventId === r.id).map((l) => l.templateId),
   }));
 }
@@ -97,8 +112,18 @@ async function insertEvent(tx: Transaction, row: typeof events.$inferInsert) {
  */
 async function assertFreeQuota(
   tx: Transaction,
-  event: Pick<EventRow, 'id' | 'orgId' | 'tier' | 'timezone' | 'startsAt'>,
+  event: Pick<
+    EventRow,
+    'id' | 'orgId' | 'kind' | 'tier' | 'timezone' | 'startsAt' | 'paidFrom' | 'paidUntil'
+  >,
 ) {
+  if (event.kind === 'booth') {
+    if (isUsable(event)) return;
+    throw conflict(
+      'PLAN_REQUIRED',
+      'Booth tetap membutuhkan paket Bulanan atau Tahunan yang aktif.',
+    );
+  }
   if (event.tier === 'paid') return;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${event.orgId}, 0))`);
   const month = sql`date_trunc('month', ${event.startsAt.toISOString()}::timestamptz at time zone ${event.timezone})`;
@@ -116,8 +141,29 @@ async function assertFreeQuota(
   if ((used?.total ?? 0) >= FREE_PLAN.eventsPerMonth) {
     throw conflict(
       'FREE_QUOTA_USED',
-      'Jatah event gratis bulan itu sudah terpakai. Ajukan aktivasi untuk event ini.',
+      'Jatah event gratis bulan itu sudah terpakai. Pilih paket untuk event ini.',
     );
+  }
+}
+
+/**
+ * Jadwal event berbayar terkunci setelah masa aktifnya berjalan, supaya paket tidak bisa
+ * diperpanjang dengan menggeser tanggal. Database menolak hal yang sama.
+ */
+function assertWithinPlan(current: EventRow, next: { startsAt: Date; endsAt: Date | null }) {
+  const { paidFrom, paidUntil } = current;
+  if (current.kind === 'booth' || !paidFrom || !paidUntil || !next.endsAt) return;
+  const moved = next.startsAt.getTime() !== current.startsAt.getTime();
+  if (moved && paidFrom.getTime() <= Date.now()) {
+    throw conflict(
+      'PAID_EVENT_STARTED',
+      'Masa aktif paket sudah berjalan, jadi waktu mulai tidak bisa diubah. Hubungi sawostudio bila acaranya diundur.',
+    );
+  }
+  const from = moved ? next.startsAt : paidFrom;
+  const until = from.getTime() + (paidUntil.getTime() - paidFrom.getTime());
+  if (next.endsAt.getTime() > until) {
+    throw conflict('EVENT_LONGER_THAN_PLAN', 'Event selesai setelah masa aktif paketnya habis.');
   }
 }
 
@@ -185,8 +231,9 @@ export const eventRoutes = createRouter()
           branding: input.branding as EventRow['branding'],
           id,
           orgId,
+          photoAgain: input.photoAgain ?? input.kind === 'event',
           startsAt: new Date(input.startsAt),
-          endsAt: new Date(input.endsAt),
+          endsAt: input.endsAt === null ? null : new Date(input.endsAt),
         });
         return presentEvent(tx, id);
       });
@@ -228,12 +275,20 @@ export const eventRoutes = createRouter()
         assertEditable(current);
         const next = {
           startsAt: startsAt ? new Date(startsAt) : current.startsAt,
-          endsAt: endsAt ? new Date(endsAt) : current.endsAt,
+          endsAt: endsAt === undefined ? current.endsAt : endsAt === null ? null : new Date(endsAt),
         };
-        if (next.endsAt <= next.startsAt) {
+        if (current.kind === 'booth' ? next.endsAt !== null : next.endsAt === null) {
+          throw new ApiError(
+            422,
+            'VALIDATION_FAILED',
+            'Hanya booth tetap yang tidak punya waktu selesai.',
+          );
+        }
+        if (next.endsAt && next.endsAt <= next.startsAt) {
           throw new ApiError(422, 'VALIDATION_FAILED', 'Waktu selesai harus setelah mulai.');
         }
-        if (current.status !== 'draft') {
+        assertWithinPlan(current, next);
+        if (current.status !== 'draft' && current.kind === 'event') {
           await assertFreeQuota(tx, {
             ...current,
             ...next,
@@ -324,7 +379,7 @@ export const eventRoutes = createRouter()
       path: '/v1/events/{id}/duplicate',
       summary: 'Salin pengaturan dan template ke event baru',
       request: { params: idParam, body: body(duplicateEventSchema) },
-      responses: { 201: ok(eventSchema, 'Event dibuat'), ...errors(400, 401, 403, 404, 422) },
+      responses: { 201: ok(eventSchema, 'Event dibuat'), ...errors(400, 401, 403, 404, 409, 422) },
     }),
     async (c) => {
       const { orgId } = c.var.operator;
@@ -333,6 +388,9 @@ export const eventRoutes = createRouter()
       const id = uuidv7();
       const event = await withOrg(c.var.db, orgId, async (tx) => {
         const original = await lockEvent(tx, source);
+        if (original.kind === 'booth') {
+          throw conflict('BOOTH_NOT_COPYABLE', 'Booth tetap tidak bisa diduplikasi.');
+        }
         await insertEvent(tx, {
           ...original,
           id,
@@ -341,6 +399,10 @@ export const eventRoutes = createRouter()
           // Pembayaran dan status tidak ikut tersalin.
           status: 'draft',
           tier: 'free',
+          planId: null,
+          paidFrom: null,
+          paidUntil: null,
+          maxDevices: 1,
           startsAt: new Date(startsAt),
           endsAt: new Date(endsAt),
         });
@@ -354,80 +416,5 @@ export const eventRoutes = createRouter()
         return presentEvent(tx, id);
       });
       return c.json(event, 201);
-    },
-  )
-  .openapi(
-    createRoute({
-      ...common,
-      ...operators('owner', 'admin'),
-      method: 'post',
-      path: '/v1/events/{id}/activation-request',
-      summary: 'Ajukan event berbayar. Aman diulang',
-      request: { params: idParam },
-      responses: one,
-    }),
-    async (c) => {
-      const operator = c.var.operator;
-      const { orgId } = operator;
-      const { id } = c.req.valid('param');
-      const event = await withOrg(c.var.db, orgId, async (tx) => {
-        const current = await lockEvent(tx, id);
-        assertEditable(current);
-        if (current.tier === 'paid') throw conflict('EVENT_ALREADY_PAID', 'Event sudah aktif.');
-        const added = await tx
-          .insert(activations)
-          .values({ eventId: id, orgId, requestedBy: operator.userId })
-          .onConflictDoNothing()
-          .returning({ id: activations.eventId });
-        if (added.length > 0) await audit(tx, orgId, operator, 'event.activation_requested', id);
-        return presentEvent(tx, id);
-      });
-      return c.json(event, 200);
-    },
-  )
-  .openapi(
-    createRoute({
-      tags: ['Admin'],
-      ...platformAdmins,
-      method: 'get',
-      path: '/v1/admin/activations',
-      summary: 'Event yang menunggu diaktifkan, terlama lebih dulu',
-      responses: { 200: ok(z.array(pendingActivationSchema)), ...errors(401, 403) },
-    }),
-    async (c) => {
-      const { userId } = c.var.user;
-      const pending = await withoutOrg(c.var.db, async (tx) => {
-        if (!(await isPlatformAdmin(tx, userId))) throw forbidden();
-        return pendingActivations(tx, userId);
-      });
-      return c.json(pending, 200);
-    },
-  )
-  .openapi(
-    createRoute({
-      tags: ['Admin'],
-      ...platformAdmins,
-      method: 'post',
-      path: '/v1/admin/activations/{eventId}',
-      summary: 'Aktifkan event berbayar setelah pembayaran dicek',
-      request: { params: z.object({ eventId: z.uuid() }), body: body(activateEventSchema) },
-      responses: { 200: ok(activationSchema), ...errors(400, 401, 403, 404, 409, 422) },
-    }),
-    async (c) => {
-      const admin = c.var.user;
-      const { eventId } = c.req.valid('param');
-      const { paymentReference } = c.req.valid('json');
-      const result = await withoutOrg(c.var.db, (tx) =>
-        activateEvent(tx, {
-          eventId,
-          adminId: admin.userId,
-          reference: paymentReference,
-          auditId: uuidv7(),
-        }),
-      );
-      if (result === 'forbidden') throw forbidden();
-      if (result === 'not_found') throw notFound('Event');
-      if (result === 'already_active') throw conflict('EVENT_ALREADY_PAID', 'Event sudah aktif.');
-      return c.json({ eventId, tier: 'paid' as const, paymentReference }, 200);
     },
   );

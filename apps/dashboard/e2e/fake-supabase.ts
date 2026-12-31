@@ -22,6 +22,8 @@ interface Account {
   password: string;
   factors: Factor[];
 }
+/** Sama dengan pemilik sawostudio di data contoh API lokal. */
+const OWNER = { email: 'pemilik@sawostudio.test', id: '00000000-0000-7000-8000-000000000009' };
 const accounts = new Map<string, Account>();
 const refreshTokens = new Map<string, { id: string; aal: string }>();
 const { privateKey, publicKey } = await generateKeyPair('ES256');
@@ -80,7 +82,7 @@ async function handle(method: string, url: URL, bearer: string | undefined, body
   if (path === '/signup') {
     if (byEmail) return fail(422, 'user_already_exists');
     const account = {
-      id: randomUUID(),
+      id: body.email === OWNER.email ? OWNER.id : randomUUID(),
       email: body.email?.toLowerCase() ?? '',
       password: body.password ?? '',
       factors: [],

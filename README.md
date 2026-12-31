@@ -25,7 +25,7 @@ Satu perintah itu menjalankan semuanya. Biarkan jendelanya terbuka, dan tekan Ct
 
 Alamat selain `localhost` harus memakai HTTPS, karena Chrome memblokir kamera di halaman HTTP biasa.
 
-Halaman masuk dashboard menampilkan tombol **Pemilik**, **Staf**, dan **Admin platform**. Ketiganya akun uji yang hanya ada di laptop. Data tersimpan di `apps/api/.data`; hapus folder itu untuk memulai dari kosong.
+Halaman masuk dashboard menampilkan tombol **Penyewa, pemilik usaha**, **Penyewa, staf**, dan **Pemilik sawostudio**. Ketiganya akun uji yang hanya ada di laptop. Data tersimpan di `apps/api/.data`; hapus folder itu untuk memulai dari kosong.
 
 ### Halaman pemasaran
 
@@ -117,7 +117,7 @@ Akun yang memasang verifikasi dua langkah tidak bisa memakai API hanya dengan ka
 
 Izin lengkap per endpoint tercatat sebagai tes di `apps/api/test/access.test.ts`.
 
-Admin platform, yaitu akun yang mengaktifkan event berbayar, didaftarkan lewat SQL Editor Supabase. ID akun ditampilkan oleh `pnpm auth:cek`. Akun ini juga wajib memasang verifikasi dua langkah di halaman Pengaturan dashboard.
+Pemilik sawostudio, yaitu akun yang mengaktifkan paket dan mengelola penyewa, didaftarkan lewat SQL Editor Supabase. ID akun ditampilkan oleh `pnpm auth:cek`. Akun ini juga wajib memasang verifikasi dua langkah di halaman Pengaturan dashboard.
 
 ```sql
 insert into app.platform_admins (user_id) values ('ID-AKUN');
@@ -205,7 +205,7 @@ pnpm --filter @photobooth/booth exec playwright install chromium
 | Folder                | Isi                                                         |
 | --------------------- | ----------------------------------------------------------- |
 | `apps/booth`          | Aplikasi booth: layar, state machine sesi, worker komposisi |
-| `apps/dashboard`      | Dashboard operator dan halaman aktivasi admin               |
+| `apps/dashboard`      | Dashboard penyewa dan dashboard pemilik sawostudio          |
 | `apps/landing`        | Halaman pemasaran untuk calon vendor                        |
 | `apps/gallery`        | Halaman foto untuk tamu                                     |
 | `packages/ui`         | Warna dan huruf sawostudio untuk semua aplikasi             |

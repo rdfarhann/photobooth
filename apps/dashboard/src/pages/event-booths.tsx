@@ -107,6 +107,9 @@ export function EventBoothsPage() {
     },
   });
 
+  const limit = event.plan?.devices ?? 1;
+  const full = connected.length >= limit;
+
   const joined =
     issued &&
     connected.find((b) => b.name === issued.boothName && !issued.before.includes(keyOf(b)));
@@ -207,6 +210,12 @@ export function EventBoothsPage() {
             Hubungkan booth lain
           </Button>
         </div>
+      )}
+      {full && !joined && open && (
+        <Notice>
+          Paket ini untuk {limit} laptop dan semuanya sudah terhubung. Kode baru hanya berlaku di
+          laptop yang sama. Untuk mengganti laptop, cabut akses booth lamanya dulu.
+        </Notice>
       )}
       <Failure of={[create]} />
       {booths.length === 0 ? (

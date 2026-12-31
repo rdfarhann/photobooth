@@ -9,6 +9,7 @@ import {
   createSessionSchema,
   FREE_PLAN,
   heartbeatSchema,
+  OFFLINE_DAYS,
   type CreateSession,
 } from '@photobooth/contracts';
 import {
@@ -27,6 +28,7 @@ import { boothsOnly } from '../http/access';
 import { body, createRouter, errors, idParam, ok } from '../http/router';
 import { sniffImage } from '../storage/storage';
 import { presentEvent } from './events';
+import { usableUntil } from './plan-state';
 import { requestDeletion } from './gallery';
 import { eventTemplateList, withFrameUrls } from './templates';
 
@@ -36,6 +38,7 @@ const {
   eventBooths,
   events,
   eventTemplates,
+  organizations,
   photos,
   photoSessions,
   qrAccess,
@@ -108,15 +111,29 @@ export const boothRoutes = createRouter()
               .from(photoSessions)
               .where(eq(photoSessions.eventId, eventId))
           : [];
+        const [org] = await tx
+          .select({ suspendedAt: organizations.suspendedAt })
+          .from(organizations)
+          .where(eq(organizations.id, orgId));
         const free = event?.tier === 'free';
+        // Sebelum event mulai, booth boleh dicoba tanpa memakai masa aktifnya.
+        const trying = event?.plan?.state === 'scheduled';
         return {
           booth: { id: booth.id, name: booth.name },
           event,
           templates: eventId ? await eventTemplateList(tx, eventId) : [],
           limits: {
-            maxSessions: free ? FREE_PLAN.sessionsPerEvent : null,
+            maxSessions: free || trying ? FREE_PLAN.sessionsPerEvent : null,
             sessionsUsed: used?.total ?? 0,
             watermark: free,
+            limitedUntil: trying ? (event.plan?.startsAt ?? null) : null,
+          },
+          access: {
+            suspended: Boolean(org?.suspendedAt),
+            until: event?.plan?.usableUntil ?? null,
+            paidUntil: event?.plan?.endsAt ?? null,
+            offlineDays: event?.kind === 'booth' ? OFFLINE_DAYS : null,
+            serverTime: new Date().toISOString(),
           },
         };
       });
@@ -174,6 +191,8 @@ export const boothRoutes = createRouter()
           .select({
             status: events.status,
             endsAt: events.endsAt,
+            kind: events.kind,
+            paidUntil: events.paidUntil,
             days: events.retentionDays,
             tier: events.tier,
           })
@@ -184,7 +203,8 @@ export const boothRoutes = createRouter()
           )
           .where(eq(events.id, input.eventId));
         if (!event) throw notFound('Event');
-        const tooLate = now.getTime() > event.endsAt.getTime() + LATE_DAYS * DAY;
+        const last = Math.max(event.endsAt?.getTime() ?? 0, usableUntil(event)?.getTime() ?? 0);
+        const tooLate = now.getTime() > last + LATE_DAYS * DAY;
         if (event.status === 'draft' || event.status === 'archived' || tooLate) {
           throw conflict('EVENT_CLOSED', 'Event ini tidak menerima sesi.');
         }

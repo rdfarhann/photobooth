@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0 — Dashboard baru, paket, dan booth tetap
+
+- Dashboard memakai sidebar dan halaman **Ringkasan**, terpisah untuk penyewa dan pemilik sawostudio. Di ponsel, menunya dibuka dari tombol **Menu**.
+- Penyewa: **Paket & tagihan** untuk melihat masa aktif, mengajukan, dan memperpanjang. **Tim** punya halaman sendiri. **Pembayaran QRIS** tampil sebagai "Segera hadir".
+- Pemilik: **Pelanggan** (rincian, masa aktif, hentikan sementara), **Pesanan & aktivasi**, dan **Paket & harga**. Foto tamu penyewa tidak bisa dibuka.
+- Paket: Event Pass 3 dan 7 hari, Photobox Bulanan dan Tahunan, serta Custom. Harganya bisa diubah dari dashboard.
+- **Booth tetap**: jenis baru tanpa tanggal selesai, berjalan selama paketnya aktif, dengan tenggang 3 hari.
+- Event Pass dihitung sejak event mulai. Setelah itu waktu mulai terkunci, jadi paket tidak bisa diperpanjang dengan menggeser tanggal.
+- Booth berhenti menerima tamu saat masa aktif habis, juga tanpa internet dan walau jam laptopnya diundurkan. Booth tetap wajib terhubung minimal sekali dalam 7 hari.
+- Jumlah laptop per paket dibatasi. Laptop yang sama boleh dihubungkan lagi.
+- Tombol **Foto lagi** bisa dimatikan per event, dan mati dari awal di booth tetap.
+- Foto disimpan paling lama 30 hari (sebelumnya 90). Event yang diatur lebih lama disesuaikan.
+- Landing page menampilkan harga dan gambar layar terbaru.
+- Dua migrasi baru: jalankan `pnpm db:migrate`.
+
 ## 0.8.2 — Arah foto, kotak bantu, geser dan zoom
 
 - Hasil foto sekarang searah dengan gambar di layar. Sebelumnya layar seperti cermin, tetapi hasilnya tidak.

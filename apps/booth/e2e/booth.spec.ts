@@ -443,12 +443,74 @@ test('event gratis: ada watermark, dan jatah sesi dihitung di laptop', async ({
   await expect(page.getByRole('heading', { name: 'Booth istirahat dulu' })).toBeVisible();
 });
 
+test('booth berhenti sendiri saat masa aktifnya habis, juga tanpa internet', async ({
+  page,
+  context,
+}) => {
+  const HOUR = 3_600_000;
+  const until = new Date(Date.now() + 2 * HOUR).toISOString();
+  const access = { until, paidUntil: until, offlineDays: 7 };
+  await linkBooth(context, linkedConfig({}, { kind: 'booth', photoAgain: false }, access));
+  await context.route('**/v1/**', (route) => route.abort());
+  await page.clock.install();
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeEnabled();
+  await page.clock.fastForward(3 * HOUR);
+  await expect(page.getByText('Masa aktif booth ini sudah habis')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeDisabled();
+  await page.clock.runFor(61_000);
+
+  // Mengundurkan jam laptop tidak membukanya lagi.
+  const later = await context.newPage();
+  await later.clock.install({ time: Date.now() - 48 * HOUR });
+  await later.goto('/');
+  await expect(later.getByText('Masa aktif booth ini sudah habis')).toBeVisible();
+  await later.goto('/#panel');
+  await later.getByLabel('PIN').fill('2468');
+  await later.getByRole('button', { name: 'Buka panel' }).click();
+  await expect(later.getByText('Sudah habis')).toBeVisible();
+  await expect(later.getByRole('button', { name: 'Mulai booth' })).toBeDisabled();
+});
+
+test('booth tetap yang lama tidak terhubung meminta internet, lalu terbuka lagi', async ({
+  page,
+  context,
+}) => {
+  await linkBooth(context, linkedConfig({}, { kind: 'booth' }, { offlineDays: 7 }));
+  await context.route('**/v1/booth/config', (route) => route.abort());
+  await page.clock.install({ time: Date.now() + 8 * 86_400_000 });
+  await page.goto('/');
+  await expect(page.getByText('perlu tersambung ke internet dulu')).toBeVisible();
+  const serverTime = new Date(Date.now() + 8 * 86_400_000).toISOString();
+  const fresh = linkedConfig({}, { kind: 'booth' }, { offlineDays: 7, serverTime });
+  await context.route('**/v1/booth/config', (route) => route.fulfill({ json: fresh }));
+  await page.clock.runFor(62_000);
+  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeEnabled();
+});
+
+test('tombol Foto lagi bisa dimatikan penyelenggara', async ({ page, context }) => {
+  await linkBooth(context, linkedConfig({}, { photoAgain: false }));
+  await page.goto('/');
+  await begin(page, 'Kartu 1 foto');
+  await toEdit(page);
+  await finish(page);
+  await expect(page.getByRole('button', { name: 'Selesai' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Foto lagi' })).toHaveCount(0);
+});
+
 test('booth yang dihubungkan versi 0.6 tetap terhubung setelah diperbarui', async ({
   page,
   context,
 }) => {
   const old = JSON.stringify(linkedConfig(), (key, value: unknown) =>
-    ['galleryUrl', 'frame', 'sessionLimit', 'sessionMinutes'].includes(key) ? undefined : value,
+    [
+      ...['galleryUrl', 'frame', 'sessionLimit', 'sessionMinutes'],
+      ...['access', 'limitedUntil', 'kind', 'plan', 'requestedPlan', 'photoAgain'],
+    ].includes(key)
+      ? undefined
+      : key === 'retentionDays'
+        ? 90
+        : value,
   );
   await linkBooth(context, JSON.parse(old) as BoothConfig);
   // Server belum terjangkau, jadi data lamanya harus cukup.

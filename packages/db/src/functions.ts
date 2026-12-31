@@ -1,3 +1,4 @@
+import type { AdminOrder, AdminSummary, Customer, CustomerDetail } from '@photobooth/contracts';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Transaction } from './client';
 
@@ -52,22 +53,7 @@ export async function hasSecondFactor(tx: Transaction, userId: string): Promise<
   return row?.yes === true;
 }
 
-const isoTime = (value: unknown) => new Date(value as string | Date).toISOString();
-
-/** Kosong bila pemanggilnya bukan platform admin. */
-export async function pendingActivations(tx: Transaction, adminId: string) {
-  const found = await rows(tx, sql`select * from app.pending_activations(${adminId}::uuid)`);
-  return found.map((r) => ({
-    eventId: String(r.event_id),
-    eventName: String(r.event_name),
-    organizationName: String(r.org_name),
-    startsAt: isoTime(r.starts_at),
-    requestedAt: isoTime(r.requested_at),
-    requestedBy: String(r.requested_by),
-  }));
-}
-
-/** Menukar kode sekali pakai dengan token. Null bila kode salah, kedaluwarsa, atau sudah dipakai. */
+/** Menukar kode sekali pakai dengan token. Null bila kode salah, kedaluwarsa, atau sudah dipakai. `boothId` null bila jumlah laptopnya sudah penuh. */
 export async function pairBooth(
   tx: Transaction,
   input: {
@@ -85,7 +71,12 @@ export async function pairBooth(
       ${input.tokenExpiresAt.toISOString()}::timestamptz, ${input.newBoothId}::uuid,
       ${input.currentBoothId}::uuid, ${input.auditId}::uuid)`,
   );
-  return row ? { orgId: String(row.paired_org), boothId: String(row.paired_booth) } : null;
+  return row
+    ? {
+        orgId: String(row.paired_org),
+        boothId: row.paired_booth === null ? null : String(row.paired_booth),
+      }
+    : null;
 }
 
 export type InvitationResult =
@@ -107,20 +98,99 @@ export async function acceptInvitation(
   return { result: row?.result as 'not_found' | 'wrong_email' | 'already_member' };
 }
 
-export type ActivationResult = 'activated' | 'already_active' | 'not_found' | 'forbidden';
+export type AdminResult =
+  'done' | 'forbidden' | 'not_found' | 'already_decided' | 'wrong_plan' | 'invalid_period';
 
-/** Dijalankan lintas organisasi. Fungsi di database memeriksa sendiri bahwa pelakunya admin. */
-export async function activateEvent(
-  tx: Transaction,
-  input: { eventId: string; adminId: string; reference: string; auditId: string },
-): Promise<ActivationResult> {
-  const [row] = await rows(
-    tx,
-    sql`select app.activate_event(${input.eventId}::uuid, ${input.adminId}::uuid,
-      ${input.reference}, ${input.auditId}::uuid) as result`,
-  );
-  return row?.result as ActivationResult;
+/** Fungsi-fungsi di bawah berjalan lintas organisasi dan memeriksa sendiri bahwa pelakunya pemilik. */
+async function adminAction(tx: Transaction, call: SQL): Promise<AdminResult> {
+  const [row] = await rows(tx, sql`select ${call} as result`);
+  return row?.result as AdminResult;
 }
+
+export const activateOrder = (
+  tx: Transaction,
+  i: { orderId: string; adminId: string; reference: string; auditId: string },
+) =>
+  adminAction(
+    tx,
+    sql`app.activate_order(${i.orderId}::uuid, ${i.adminId}::uuid, ${i.reference}, ${i.auditId}::uuid)`,
+  );
+
+export const rejectOrder = (
+  tx: Transaction,
+  i: { orderId: string; adminId: string; reason: string; auditId: string },
+) =>
+  adminAction(
+    tx,
+    sql`app.reject_order(${i.orderId}::uuid, ${i.adminId}::uuid, ${i.reason}, ${i.auditId}::uuid)`,
+  );
+
+export const adjustPlan = (
+  tx: Transaction,
+  i: {
+    eventId: string;
+    adminId: string;
+    planId: string;
+    until: string;
+    devices: number;
+    eventStartsAt: string | null;
+    reason: string;
+    auditId: string;
+  },
+) =>
+  adminAction(
+    tx,
+    sql`app.adjust_plan(${i.eventId}::uuid, ${i.adminId}::uuid, ${i.planId}, ${i.until}::timestamptz,
+      ${i.devices}::int, ${i.eventStartsAt}::timestamptz, ${i.reason}, ${i.auditId}::uuid)`,
+  );
+
+export const setSuspension = (
+  tx: Transaction,
+  i: { orgId: string; adminId: string; suspended: boolean; reason: string; auditId: string },
+) =>
+  adminAction(
+    tx,
+    sql`app.set_suspension(${i.orgId}::uuid, ${i.adminId}::uuid, ${i.suspended}::boolean,
+      ${i.reason}, ${i.auditId}::uuid)`,
+  );
+
+export const savePlan = (
+  tx: Transaction,
+  i: {
+    adminId: string;
+    planId: string;
+    name: string;
+    price: number;
+    days: number;
+    devices: number;
+    offered: boolean;
+  },
+) =>
+  adminAction(
+    tx,
+    sql`app.save_plan(${i.adminId}::uuid, ${i.planId}, ${i.name}, ${i.price}::int, ${i.days}::int,
+      ${i.devices}::int, ${i.offered}::boolean)`,
+  );
+
+/** Bentuk JSON-nya dicocokkan dengan kontrak di tes. Null: bukan pemilik, atau datanya tidak ada. */
+async function adminRead<T>(tx: Transaction, call: SQL): Promise<T | null> {
+  const [row] = await rows(tx, sql`select ${call} as data`);
+  const data = row?.data ?? null;
+  // Drizzle mematikan pengurai JSON di postgres.js, sedangkan PGlite tetap mengurainya.
+  return (typeof data === 'string' ? JSON.parse(data) : data) as T | null;
+}
+
+export const adminSummary = (tx: Transaction, adminId: string) =>
+  adminRead<AdminSummary>(tx, sql`app.admin_summary(${adminId}::uuid)`);
+export const adminOrders = (tx: Transaction, adminId: string, open: boolean) =>
+  adminRead<AdminOrder[]>(
+    tx,
+    sql`app.admin_orders(${adminId}::uuid, null::uuid, ${open}::boolean)`,
+  );
+export const adminCustomers = (tx: Transaction, adminId: string, search: string) =>
+  adminRead<Customer[]>(tx, sql`app.admin_customers(${adminId}::uuid, null::uuid, ${search})`);
+export const adminCustomer = (tx: Transaction, adminId: string, orgId: string) =>
+  adminRead<CustomerDetail>(tx, sql`app.admin_customer(${adminId}::uuid, ${orgId}::uuid)`);
 
 /** Null bila galerinya tidak ada atau ditutup. */
 export async function resolveGallery(tx: Transaction, slug: string) {

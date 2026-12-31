@@ -29,7 +29,7 @@ describe('event', () => {
 
   it.each([
     ['selesai sebelum mulai', { endsAt: '2027-02-14T08:00:00+07:00' }],
-    ['retensi terlalu lama', { retentionDays: 91 }],
+    ['retensi terlalu lama', { retentionDays: 31 }],
     ['zona waktu ngawur', { timezone: 'Asia/Jakrta' }],
     ['nama kosong', { name: '   ' }],
     ['mencoba mengisi tier', { tier: 'paid' }],
@@ -84,9 +84,7 @@ describe('event', () => {
     await api.call('ownerA', 'PUT', `/v1/events/${source.id}/templates`, {
       templateIds: [api.a.templateId],
     });
-    await api.call('platformAdmin', 'POST', `/v1/admin/activations/${source.id}`, {
-      paymentReference: 'TRF-77',
-    });
+    await api.buy('ownerA', source.id);
     const copy = await api.call('ownerA', 'POST', `/v1/events/${source.id}/duplicate`, {
       startsAt: '2027-03-01T09:00:00+07:00',
       endsAt: '2027-03-01T12:00:00+07:00',
@@ -95,7 +93,8 @@ describe('event', () => {
     expect(copy.json).toMatchObject({
       status: 'draft',
       tier: 'free',
-      activationRequested: false,
+      plan: null,
+      requestedPlan: null,
       sessionLimit: 'time',
       sessionMinutes: 7,
       templateIds: [api.a.templateId],
@@ -118,34 +117,6 @@ describe('event', () => {
     expect(code(await api.call('ownerA', 'GET', '/v1/events?cursor=ngawur'))).toBe(
       'INVALID_CURSOR',
     );
-  });
-});
-
-describe('aktivasi berbayar', () => {
-  it('diajukan operator, lalu diaktifkan platform admin', async () => {
-    const { id } = await createEvent();
-    const request = `/v1/events/${id}/activation-request`;
-    expect((await api.call('ownerA', 'POST', request)).json.activationRequested).toBe(true);
-    expect((await api.call('ownerA', 'POST', request)).status).toBe(200);
-
-    const activate = `/v1/admin/activations/${id}`;
-    const payment = { paymentReference: 'TRF-0099' };
-    expect((await api.call('ownerA', 'POST', activate, payment)).status).toBe(403);
-    // Mengaku admin tidak cukup: database memeriksa daftar admin sendiri.
-    expect((await api.call('fakeAdmin', 'POST', activate, payment)).status).toBe(403);
-    expect((await api.call('platformAdmin', 'POST', activate, payment)).status).toBe(200);
-    expect((await api.call('ownerA', 'GET', `/v1/events/${id}`)).json.tier).toBe('paid');
-    expect(code(await api.call('platformAdmin', 'POST', activate, payment))).toBe(
-      'EVENT_ALREADY_PAID',
-    );
-    expect(code(await api.call('ownerA', 'POST', request))).toBe('EVENT_ALREADY_PAID');
-  });
-
-  it('event yang tidak ada', async () => {
-    const r = await api.call('platformAdmin', 'POST', `/v1/admin/activations/${randomUUID()}`, {
-      paymentReference: 'TRF-1',
-    });
-    expect(r.status).toBe(404);
   });
 });
 
@@ -324,7 +295,7 @@ describe('akses', () => {
       ['PUT', `${event}/templates`, { templateIds: [api.b.templateId] }],
       ['POST', `${event}/publish`],
       ['POST', `${event}/duplicate`, body],
-      ['POST', `${event}/activation-request`],
+      ['POST', `${event}/orders`, { planId: 'event-7' }],
       ['GET', `${event}/sessions`],
       ['DELETE', `/v1/sessions/${a.sessionId}`],
     ] as const;

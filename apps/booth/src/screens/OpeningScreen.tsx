@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useBoothLink } from '../booth-link/store';
+import { useBoothLink, useClosed } from '../booth-link/store';
 import { CameraProblem } from '../camera-ui/CameraProblem';
 import type { CameraState } from '../camera-ui/use-camera';
 import { toggleLanguage, useTexts } from '../lang';
@@ -18,11 +18,8 @@ export function OpeningScreen({ camera, hasTemplates, onStart }: Props) {
   const { config, revoked } = useBoothLink();
   const event = config?.event;
   // Sesi yang sudah berjalan tidak pernah dihentikan; batas hanya diperiksa di sini.
-  const full =
-    config !== null &&
-    config.limits.maxSessions !== null &&
-    config.limits.sessionsUsed + localSessions >= config.limits.maxSessions;
-  const closed = revoked || full;
+  const reason = useClosed(localSessions);
+  const closed = revoked || reason !== null;
   const canStart = camera.stream !== null && !closed && hasTemplates;
 
   // Spasi, Enter, dan remote presentasi ikut memulai, jadi tamu tidak perlu mengarahkan mouse.
@@ -65,7 +62,7 @@ export function OpeningScreen({ camera, hasTemplates, onStart }: Props) {
           {closed ? (
             <div role="alert">
               <h1>{t.closed}</h1>
-              <p className="lead">{full ? t.full : t.revoked}</p>
+              <p className="lead">{reason ? t.closedFor[reason] : t.revoked}</p>
             </div>
           ) : camera.error ? (
             <div className="opening-problem">

@@ -84,9 +84,21 @@ export async function seedTenant(db: Database, label: string): Promise<Tenant> {
     maxRetakes: 1,
     shareRawPhotos: true,
     branding: {},
+    // Tes menghubungkan banyak booth ke satu event.
+    maxDevices: 50,
   });
   await db.insert(schema.galleries).values({ eventId, orgId, slug: `galeri-${eventId}` });
-  await db.insert(schema.activations).values({ eventId, orgId, requestedBy: t.userId });
+  await db.insert(schema.orders).values({
+    id: randomUUID(),
+    eventId,
+    orgId,
+    planId: 'event-3',
+    planName: 'Event Pass 3 hari',
+    price: 79_000,
+    days: 3,
+    devices: 1,
+    requestedBy: t.userId,
+  });
   await db.insert(schema.booths).values({ id: boothId, orgId, name: `Booth ${label}` });
   await db.insert(schema.eventBooths).values({ orgId, eventId, boothId });
   await db

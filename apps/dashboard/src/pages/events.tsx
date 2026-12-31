@@ -17,7 +17,7 @@ function DuplicateDialog({ event, onClose }: { event: Event; onClose: () => void
       // Jam mulai dan lamanya tetap sama, hanya tanggalnya yang berubah.
       const time = toLocalInput(event.startsAt, event.timezone).slice(11);
       const startsAt = fromLocalInput(`${date}T${time}`, event.timezone);
-      const length = Date.parse(event.endsAt) - Date.parse(event.startsAt);
+      const length = Date.parse(event.endsAt ?? event.startsAt) - Date.parse(event.startsAt);
       const endsAt = new Date(Date.parse(startsAt) + length).toISOString();
       return api<Event>('POST', `/v1/events/${event.id}/duplicate`, { name, startsAt, endsAt });
     },
@@ -79,6 +79,7 @@ function DuplicateDialog({ event, onClose }: { event: Event; onClose: () => void
 
 function EventRow({ event, onCopy }: { event: Event; onCopy: (() => void) | undefined }) {
   const next = nextStep(event);
+  const copyable = event.kind === 'event';
   return (
     <EventTicket
       event={event}
@@ -90,7 +91,7 @@ function EventRow({ event, onCopy }: { event: Event; onCopy: (() => void) | unde
         </h3>
       }
     >
-      {onCopy && (
+      {onCopy && copyable && (
         <button
           type="button"
           className="link"
@@ -115,7 +116,7 @@ function EventRow({ event, onCopy }: { event: Event; onCopy: (() => void) | unde
 }
 
 export function EventsPage() {
-  const { canManage, current } = useMe();
+  const { canManage } = useMe();
   const { data, hasNextPage, fetchNextPage, isFetchingNextPage } = useSuspenseInfiniteQuery(
     queries.events,
   );
@@ -133,9 +134,6 @@ export function EventsPage() {
     ] satisfies [string, Event[]][]
   ).filter(([, items]) => items.length > 0);
 
-  if (!current) {
-    return <Empty title="Akun ini khusus untuk aktivasi">Buka menu Aktivasi di atas.</Empty>;
-  }
   return (
     <>
       <div className="page-head">

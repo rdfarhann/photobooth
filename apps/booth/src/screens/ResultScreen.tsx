@@ -15,7 +15,8 @@ interface Props {
   canvas: SessionRecord['template']['canvas'];
   session: SessionRecord;
   onDone: () => void;
-  onAgain: () => void;
+  /** Kosong bila tamu harus kembali ke layar awal, misalnya di booth berbayar. */
+  onAgain: (() => void) | undefined;
 }
 
 export function ResultScreen({ result, canvas, session, onDone, onAgain }: Props) {
@@ -106,7 +107,7 @@ export function ResultScreen({ result, canvas, session, onDone, onAgain }: Props
             {t.addTime(EXTRA_SECONDS)}
           </button>
         </div>
-        <div className="actions" data-print={canPrint}>
+        <div className="actions" data-print={canPrint && onAgain !== undefined}>
           {canPrint && (
             <button type="button" className="button big" disabled={printing} onClick={print}>
               {printing ? t.printing : t.print}
@@ -119,9 +120,11 @@ export function ResultScreen({ result, canvas, session, onDone, onAgain }: Props
           >
             {t.done}
           </button>
-          <button type="button" className="button soft" onClick={onAgain}>
-            {t.again}
-          </button>
+          {onAgain && (
+            <button type="button" className="button soft" onClick={onAgain}>
+              {t.again}
+            </button>
+          )}
         </div>
       </div>
     </main>

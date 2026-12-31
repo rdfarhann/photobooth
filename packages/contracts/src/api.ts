@@ -18,6 +18,8 @@ export const errorSchema = z
   })
   .meta({ id: 'Error' });
 
+export const roleSchema = z.enum(['owner', 'admin', 'staff']);
+
 // ---- Event
 export const eventStatusSchema = z.enum(['draft', 'published', 'live', 'ended', 'archived']);
 
@@ -40,12 +42,23 @@ const timezone = z.string().refine(
   { message: 'Zona waktu tidak dikenal' },
 );
 
+/** Masa simpan paling lama untuk paket berbayar. */
+export const MAX_RETENTION_DAYS = 30;
+/** Booth tetap masih berjalan selama ini setelah paketnya habis. */
+export const GRACE_DAYS = 3;
+/** Booth tetap harus terhubung ke server minimal sekali dalam jangka ini. */
+export const OFFLINE_DAYS = 7;
+
+const eventKind = z.enum(['event', 'booth']);
+const planKind = z.enum(['event', 'booth', 'any']);
+
 const eventFields = {
   name: z.string().trim().min(1).max(120),
   startsAt: time,
-  endsAt: time,
+  /** Null untuk booth tetap, yang berjalan selama paketnya aktif. */
+  endsAt: time.nullable(),
   timezone,
-  retentionDays: z.number().int().min(1).max(90),
+  retentionDays: z.number().int().min(1).max(MAX_RETENTION_DAYS),
   /** Yang membatasi satu sesi tamu: waktu, jumlah ulang per foto, atau tidak dibatasi. */
   sessionLimit: z.enum(['time', 'retakes', 'free']),
   /** Termasuk memilih frame dan warna film. Berlaku bila `sessionLimit` adalah `time`. */
@@ -53,10 +66,12 @@ const eventFields = {
   /** Per foto. Berlaku bila `sessionLimit` adalah `retakes`; nol berarti foto beruntun. */
   maxRetakes: z.number().int().min(0).max(5),
   shareRawPhotos: z.boolean(),
+  /** Tombol “Foto lagi” di layar hasil. */
+  photoAgain: z.boolean(),
   branding: brandingSchema,
 };
 
-const endsAfterStart = (e: { startsAt?: string | undefined; endsAt?: string | undefined }) =>
+const endsAfterStart = (e: { startsAt?: string | undefined; endsAt?: string | null | undefined }) =>
   !e.startsAt || !e.endsAt || Date.parse(e.endsAt) > Date.parse(e.startsAt);
 const endsAfterStartMessage = { message: 'Waktu selesai harus setelah mulai', path: ['endsAt'] };
 
@@ -69,7 +84,14 @@ export const createEventSchema = z
     sessionMinutes: eventFields.sessionMinutes.default(3),
     maxRetakes: eventFields.maxRetakes.default(2),
     shareRawPhotos: z.boolean().default(true),
+    kind: eventKind.default('event'),
+    /** Bila kosong: menyala untuk event, mati untuk booth tetap supaya tidak ada sesi gratis. */
+    photoAgain: z.boolean().optional(),
     branding: brandingSchema.default({}),
+  })
+  .refine((e) => (e.kind === 'booth') === (e.endsAt === null), {
+    message: 'Hanya booth tetap yang tidak punya waktu selesai',
+    path: ['endsAt'],
   })
   .refine(endsAfterStart, endsAfterStartMessage)
   .meta({ id: 'CreateEvent' });
@@ -86,13 +108,32 @@ export const duplicateEventSchema = z
   .refine(endsAfterStart, endsAfterStartMessage)
   .meta({ id: 'DuplicateEvent' });
 
+/** `scheduled`: sudah dibayar, event belum mulai. `grace`: lewat waktu, tetapi masih boleh dipakai. */
+export const planStateSchema = z.enum(['scheduled', 'active', 'grace', 'expired']);
+
+export const eventPlanSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    state: planStateSchema,
+    startsAt: time,
+    endsAt: time,
+    /** Termasuk tenggang. Setelah ini booth tidak menerima tamu baru. */
+    usableUntil: time,
+    devices: z.number().int(),
+  })
+  .meta({ id: 'EventPlan' });
+
 export const eventSchema = z
   .object({
     id,
     ...eventFields,
+    kind: eventKind,
     status: eventStatusSchema,
     tier: z.enum(['free', 'paid']),
-    activationRequested: z.boolean(),
+    plan: z.union([eventPlanSchema, z.null()]),
+    /** Paket yang diajukan dan belum diperiksa. */
+    requestedPlan: z.string().nullable(),
     templateIds: z.array(id),
   })
   .meta({ id: 'Event' });
@@ -104,24 +145,190 @@ export const setEventTemplatesSchema = z
   })
   .meta({ id: 'SetEventTemplates' });
 
-export const activateEventSchema = z
-  .strictObject({ paymentReference: z.string().trim().min(3).max(120) })
-  .meta({ id: 'ActivateEvent' });
-
-export const activationSchema = z
-  .object({ eventId: id, tier: z.literal('paid'), paymentReference: z.string() })
-  .meta({ id: 'Activation' });
-
-export const pendingActivationSchema = z
+// ---- Paket
+export const planSchema = z
   .object({
+    id: z.string(),
+    name: z.string(),
+    kind: planKind,
+    /** Rupiah, tanpa desimal. */
+    price: z.number().int(),
+    days: z.number().int(),
+    devices: z.number().int(),
+    /** Bisa diajukan penyewa. Paket lain hanya dipasang pemilik sawostudio. */
+    offered: z.boolean(),
+  })
+  .meta({ id: 'Plan' });
+
+export const updatePlanSchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(60),
+    price: z.number().int().min(0).max(1_000_000_000),
+    days: z.number().int().min(1).max(3650),
+    devices: z.number().int().min(1).max(50),
+    offered: z.boolean(),
+  })
+  .meta({ id: 'UpdatePlan' });
+
+export const createOrderSchema = z
+  .strictObject({ planId: z.string().min(1).max(40) })
+  .meta({ id: 'CreateOrder' });
+
+export const orderSchema = z
+  .object({
+    id,
     eventId: id,
     eventName: z.string(),
-    organizationName: z.string(),
-    startsAt: time,
+    planName: z.string(),
+    price: z.number().int(),
+    days: z.number().int(),
+    status: z.enum(['requested', 'active', 'rejected']),
     requestedAt: time,
-    requestedBy: z.string(),
+    decidedAt: time.nullable(),
+    startsAt: time.nullable(),
+    endsAt: time.nullable(),
+    /** Alasan penolakan. */
+    note: z.string().nullable(),
   })
-  .meta({ id: 'PendingActivation' });
+  .meta({ id: 'Order' });
+
+const reason = z.string().trim().min(3).max(200);
+
+export const activateOrderSchema = z
+  .strictObject({ paymentReference: z.string().trim().min(3).max(120) })
+  .meta({ id: 'ActivateOrder' });
+export const rejectOrderSchema = z.strictObject({ reason }).meta({ id: 'RejectOrder' });
+
+/** Dipakai pemilik sawostudio untuk bonus hari, ganti paket, atau acara yang diundur. */
+export const adjustPlanSchema = z
+  .strictObject({
+    planId: z.string().min(1).max(40),
+    endsAt: time,
+    devices: z.number().int().min(1).max(50),
+    /** Memindahkan jadwal event yang paketnya sudah berjalan. */
+    eventStartsAt: time.optional(),
+    reason,
+  })
+  .meta({ id: 'AdjustPlan' });
+
+export const suspensionSchema = z
+  .strictObject({ suspended: z.boolean(), reason })
+  .meta({ id: 'Suspension' });
+
+// ---- Ringkasan
+export const summarySchema = z
+  .object({
+    /** Alasan bila sawostudio menghentikan sementara usaha ini. */
+    suspended: z.string().nullable(),
+    sessionsToday: z.number().int(),
+    /** Tujuh hari terakhir, terlama lebih dulu. Hari di zona Asia/Jakarta. */
+    sessionsByDay: z.array(z.object({ day: z.string(), total: z.number().int() })),
+    photosTotal: z.number().int(),
+    photosSent: z.number().int(),
+    boothsOnline: z.number().int(),
+    boothsTotal: z.number().int(),
+    events: z.array(
+      z.object({
+        id,
+        name: z.string(),
+        kind: eventKind,
+        startsAt: time,
+        timezone: z.string(),
+        sessions: z.number().int(),
+      }),
+    ),
+    /** Paket yang segera habis atau sudah habis, paling mendesak lebih dulu. */
+    plans: z.array(
+      z.object({ eventId: id, eventName: z.string(), planName: z.string(), endsAt: time }),
+    ),
+  })
+  .meta({ id: 'Summary' });
+
+// ---- Pemilik sawostudio
+export const adminOrderSchema = z
+  .object({
+    ...orderSchema.shape,
+    organizationId: id,
+    organizationName: z.string(),
+    requestedBy: z.string(),
+    paymentReference: z.string().nullable(),
+  })
+  .meta({ id: 'AdminOrder' });
+
+export const adminSummarySchema = z
+  .object({
+    customers: z.number().int(),
+    activeCustomers: z.number().int(),
+    pendingOrders: z.number().int(),
+    revenueThisMonth: z.number().int(),
+    /** Enam bulan terakhir, terlama lebih dulu. */
+    revenueByMonth: z.array(z.object({ month: z.string(), total: z.number().int() })),
+    boothsOnline: z.number().int(),
+    boothsTotal: z.number().int(),
+    sessionsToday: z.number().int(),
+    attention: z.array(
+      z.object({
+        kind: z.enum(['order', 'expiring', 'offline']),
+        organizationId: id,
+        organizationName: z.string(),
+        subject: z.string(),
+        at: time,
+      }),
+    ),
+  })
+  .meta({ id: 'AdminSummary' });
+
+export const customerSchema = z
+  .object({
+    id,
+    name: z.string(),
+    ownerEmail: z.string(),
+    createdAt: time,
+    suspended: z.boolean(),
+    plans: z.array(z.string()),
+    /** Paket aktif yang paling cepat habis. */
+    nextExpiry: time.nullable(),
+    booths: z.number().int(),
+    sessions30Days: z.number().int(),
+    storageBytes: z.number().int(),
+  })
+  .meta({ id: 'Customer' });
+
+export const customerDetailSchema = z
+  .object({
+    ...customerSchema.shape,
+    suspendedReason: z.string().nullable(),
+    members: z.array(z.object({ email: z.string(), role: roleSchema })),
+    /** Hanya angka dan status. Foto tamu tidak pernah dikirim ke pemilik sawostudio. */
+    events: z.array(
+      z.object({
+        id,
+        name: z.string(),
+        kind: eventKind,
+        status: eventStatusSchema,
+        startsAt: time,
+        endsAt: time.nullable(),
+        timezone: z.string(),
+        planId: z.string().nullable(),
+        planName: z.string().nullable(),
+        paidFrom: time.nullable(),
+        paidUntil: time.nullable(),
+        devices: z.number().int(),
+        sessions: z.number().int(),
+      }),
+    ),
+    orders: z.array(adminOrderSchema),
+    history: z.array(
+      z.object({
+        id,
+        at: time,
+        actor: z.string(),
+        action: z.string(),
+        note: z.string().nullable(),
+      }),
+    ),
+  })
+  .meta({ id: 'CustomerDetail' });
 
 // ---- Template
 export const createTemplateSchema = z
@@ -180,6 +387,20 @@ export const boothConfigSchema = z
       maxSessions: z.number().int().nullable(),
       sessionsUsed: z.number().int(),
       watermark: z.boolean(),
+      /** Batasnya hanya untuk mencoba sebelum event mulai, lalu dilepas pada waktu ini. */
+      limitedUntil: time.nullable(),
+    }),
+    access: z.object({
+      /** sawostudio menghentikan sementara usaha ini. */
+      suspended: z.boolean(),
+      /** Setelah ini booth tidak menerima tamu baru. Null berarti tidak ada batas. */
+      until: time.nullable(),
+      /** Akhir paket sebelum tenggang, untuk mengingatkan operator. */
+      paidUntil: time.nullable(),
+      /** Booth berhenti bila tidak terhubung selama ini. */
+      offlineDays: z.number().int().nullable(),
+      /** Jam server, supaya jam laptop yang diubah tidak berpengaruh. */
+      serverTime: time,
     }),
     /** Awal alamat galeri tamu, untuk kode QR. */
     galleryUrl: z.string(),
@@ -341,7 +562,6 @@ export const page = <T extends z.ZodType>(item: T) =>
 export const FREE_PLAN = { eventsPerMonth: 1, sessionsPerEvent: 30, retentionDays: 7 } as const;
 
 // ---- Akun dan organisasi
-export const roleSchema = z.enum(['owner', 'admin', 'staff']);
 const organizationName = z.string().trim().min(1).max(80);
 
 export const organizationSchema = z
@@ -433,7 +653,16 @@ export type UpdateEvent = z.input<typeof updateEventSchema>;
 export type CreateTemplate = z.input<typeof createTemplateSchema>;
 export type SavedTemplate = z.output<typeof savedTemplateSchema>;
 export type Session = z.output<typeof sessionSchema>;
-export type PendingActivation = z.output<typeof pendingActivationSchema>;
+export type EventPlan = z.output<typeof eventPlanSchema>;
+export type Plan = z.output<typeof planSchema>;
+export type UpdatePlan = z.input<typeof updatePlanSchema>;
+export type Order = z.output<typeof orderSchema>;
+export type AdjustPlan = z.input<typeof adjustPlanSchema>;
+export type Summary = z.output<typeof summarySchema>;
+export type AdminOrder = z.output<typeof adminOrderSchema>;
+export type AdminSummary = z.output<typeof adminSummarySchema>;
+export type Customer = z.output<typeof customerSchema>;
+export type CustomerDetail = z.output<typeof customerDetailSchema>;
 export type Role = z.output<typeof roleSchema>;
 export type Organization = z.output<typeof organizationSchema>;
 export type Me = z.output<typeof meSchema>;

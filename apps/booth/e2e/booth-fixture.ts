@@ -6,6 +6,7 @@ type Event = NonNullable<BoothConfig['event']>;
 export const linkedConfig = (
   changes: Partial<BoothConfig['limits']> = {},
   event: Partial<Event> = {},
+  access: Partial<BoothConfig['access']> = {},
 ): BoothConfig => ({
   booth: { id: '00000000-0000-4000-8000-000000000001', name: 'Meja depan' },
   event: {
@@ -22,7 +23,10 @@ export const linkedConfig = (
     branding: {},
     status: 'live',
     tier: 'paid',
-    activationRequested: false,
+    kind: 'event',
+    photoAgain: true,
+    plan: null,
+    requestedPlan: null,
     templateIds: [],
     ...event,
   },
@@ -34,7 +38,15 @@ export const linkedConfig = (
     texts: defaultTexts(layout.id),
     frame: null,
   })),
-  limits: { maxSessions: null, sessionsUsed: 0, watermark: false, ...changes },
+  limits: { maxSessions: null, sessionsUsed: 0, watermark: false, limitedUntil: null, ...changes },
+  access: {
+    suspended: false,
+    until: null,
+    paidUntil: null,
+    offlineDays: null,
+    serverTime: new Date().toISOString(),
+    ...access,
+  },
   galleryUrl: 'https://foto.contoh.test',
 });
 
@@ -58,6 +70,7 @@ export async function linkBooth(context: BrowserContext, config = linkedConfig()
       salt: 'garam',
       pinHash: await hash('garam:2468'),
       config,
+      clock: { server: Date.now(), local: Date.now(), seen: Date.now() },
     },
   );
 }

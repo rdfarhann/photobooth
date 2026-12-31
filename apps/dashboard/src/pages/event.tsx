@@ -3,7 +3,7 @@ import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useParams } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { api, eventChanged, queries } from '../lib/api';
-import { phaseOf, useMe } from '../lib/event';
+import { isActive, phaseOf, planStateLabel, useMe } from '../lib/event';
 import { Button, Failure, toast } from '../ui';
 import { EventTicket } from '../ui/EventTicket';
 import { EventForm } from './event-form';
@@ -88,6 +88,9 @@ export function EventOverviewPage() {
   const connected = booths.data?.filter((b) => b.status === 'connected') ?? [];
   const ready = connected.length > 0;
   const over = phaseOf(event).label === 'Selesai';
+  const fixed = event.kind === 'booth';
+  const active = isActive(event);
+  const canPublish = hasTemplate && (!fixed || active);
 
   return (
     <section className="paper">
@@ -111,14 +114,34 @@ export function EventOverviewPage() {
             </Link>
           )}
         </Step>
-        <Step done={published} current={hasTemplate && !published} title="Terbitkan event">
+        {fixed && (
+          <Step done={active} current={hasTemplate && !active} title="Pilih paket">
+            <p>
+              {event.plan
+                ? `${event.plan.name}, ${planStateLabel(event.plan)}.`
+                : event.requestedPlan
+                  ? `${event.requestedPlan} menunggu pemeriksaan.`
+                  : 'Booth tetap memakai paket Bulanan atau Tahunan.'}
+            </p>
+            <Link
+              to="/events/$id/activate"
+              params={params}
+              {...(active || event.requestedPlan || !hasTemplate
+                ? {}
+                : { className: 'button main' })}
+            >
+              {event.plan ? 'Lihat paket' : 'Pilih paket'}
+            </Link>
+          </Step>
+        )}
+        <Step done={published} current={canPublish && !published} title="Terbitkan event">
           <p>
             {published
               ? 'Event sudah terbit dan siap dihubungkan dengan booth.'
               : 'Booth hanya bisa dihubungkan ke event yang sudah terbit.'}
           </p>
           <Failure of={[publish]} />
-          {!published && hasTemplate && canManage && (
+          {!published && canPublish && canManage && (
             <div className="row">
               <Button
                 busy={publish.isPending}
@@ -128,7 +151,7 @@ export function EventOverviewPage() {
               >
                 Terbitkan event
               </Button>
-              {publish.error && event.tier === 'free' && (
+              {publish.error && event.plan === null && (
                 <Link to="/events/$id/activate" params={params} className="button quiet">
                   Lihat paket berbayar
                 </Link>

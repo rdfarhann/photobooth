@@ -7,8 +7,15 @@ import {
   Outlet,
 } from '@tanstack/react-router';
 import { useAuthState } from './lib/auth';
-import { ActivationsPage } from './pages/admin';
+import {
+  AdminHomePage,
+  AdminOrdersPage,
+  CustomerPage,
+  CustomersPage,
+  PlansPage,
+} from './pages/admin';
 import { AuthFrame, LoginPage, NewPasswordPage, ResetPage, SignupPage } from './pages/auth';
+import { BillingPage } from './pages/billing';
 import { EditEventPage, EventLayout, EventOverviewPage } from './pages/event';
 import { EventActivatePage } from './pages/event-activate';
 import { EventBoothsPage } from './pages/event-booths';
@@ -16,16 +23,18 @@ import { NewEventPage } from './pages/event-form';
 import { EventSessionsPage } from './pages/event-sessions';
 import { EventTemplatesPage } from './pages/event-templates';
 import { EventsPage } from './pages/events';
+import { HomePage } from './pages/home';
 import { InvitationPage } from './pages/organization';
-import { SettingsPage } from './pages/settings';
+import { SettingsPage, TeamPage } from './pages/settings';
 import { Loading, PageProblem, RequireSession, Shell } from './pages/shell';
+import { AdminPaymentsPage, PaymentsPage } from './pages/soon';
 
 const root = createRootRoute({
   component: Outlet,
   notFoundComponent: () => (
     <AuthFrame title="Halaman tidak ditemukan">
       <p>
-        <Link to="/events">Ke daftar event</Link>
+        <Link to="/">Ke halaman depan</Link>
       </p>
     </AuthFrame>
   ),
@@ -35,7 +44,7 @@ const root = createRootRoute({
 function SignedOutOnly({ page: Page }: { page: () => React.ReactNode }) {
   const state = useAuthState();
   if (state === 'loading') return <Loading />;
-  return state === 'signed-out' ? <Page /> : <Navigate to="/events" />;
+  return state === 'signed-out' ? <Page /> : <Navigate to="/" />;
 }
 
 const shell = createRoute({ getParentRoute: () => root, id: 'shell', component: Shell });
@@ -46,11 +55,6 @@ const event = createRoute({
 });
 
 const tree = root.addChildren([
-  createRoute({
-    getParentRoute: () => root,
-    path: '/',
-    component: () => <Navigate to="/events" />,
-  }),
   createRoute({
     getParentRoute: () => root,
     path: '/login',
@@ -81,6 +85,10 @@ const tree = root.addChildren([
     ),
   }),
   shell.addChildren([
+    createRoute({ getParentRoute: () => shell, path: '/', component: HomePage }),
+    createRoute({ getParentRoute: () => shell, path: '/billing', component: BillingPage }),
+    createRoute({ getParentRoute: () => shell, path: '/payments', component: PaymentsPage }),
+    createRoute({ getParentRoute: () => shell, path: '/team', component: TeamPage }),
     createRoute({ getParentRoute: () => shell, path: '/events', component: EventsPage }),
     createRoute({ getParentRoute: () => shell, path: '/events/new', component: NewEventPage }),
     event.addChildren([
@@ -96,10 +104,23 @@ const tree = root.addChildren([
       createRoute({ getParentRoute: () => event, path: '/activate', component: EventActivatePage }),
     ]),
     createRoute({ getParentRoute: () => shell, path: '/settings', component: SettingsPage }),
+    createRoute({ getParentRoute: () => shell, path: '/admin', component: AdminHomePage }),
     createRoute({
       getParentRoute: () => shell,
-      path: '/admin/activations',
-      component: ActivationsPage,
+      path: '/admin/customers',
+      component: CustomersPage,
+    }),
+    createRoute({
+      getParentRoute: () => shell,
+      path: '/admin/customers/$id',
+      component: CustomerPage,
+    }),
+    createRoute({ getParentRoute: () => shell, path: '/admin/orders', component: AdminOrdersPage }),
+    createRoute({ getParentRoute: () => shell, path: '/admin/plans', component: PlansPage }),
+    createRoute({
+      getParentRoute: () => shell,
+      path: '/admin/payments',
+      component: AdminPaymentsPage,
     }),
   ]),
 ]);

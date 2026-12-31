@@ -24,6 +24,7 @@ test('halaman dashboard', async ({ page }) => {
   await visit(page, '/reset', 'Lupa kata sandi', 'reset');
   await page.setViewportSize({ width: 1366, height: 768 });
   await signUp(page, 'halaman@contoh.test', 'Usaha Halaman');
+  await visit(page, '/', 'Belum ada event', 'ringkasan-kosong');
   await visit(page, '/events', 'Belum ada event', 'event-kosong');
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/events');
@@ -49,8 +50,18 @@ test('halaman dashboard', async ({ page }) => {
   if (shots) await page.screenshot({ path: `${shots}/kode-booth.png`, fullPage: true });
   await visit(page, `${event}/sessions`, 'Belum ada sesi', 'event-sesi');
   await visit(page, `${event}/activate`, 'Paket event', 'event-aktivasi');
-  await visit(page, '/settings', 'Anggota tim', 'pengaturan');
-  await visit(page, '/admin/activations', 'Aktivasi event', 'admin');
+  await visit(page, '/', 'Ringkasan', 'ringkasan');
+  await visit(page, '/billing', 'Daftar harga', 'tagihan');
+  await visit(page, '/payments', 'Pembayaran QRIS', 'qris');
+  await visit(page, '/team', 'Anggota tim', 'tim');
+  await visit(page, '/settings', 'Pengaturan', 'pengaturan');
+  await visit(page, '/admin', 'Ringkasan', 'admin-ditolak');
+  await expect(page.getByRole('alert')).toHaveText('Halaman ini khusus pemilik sawostudio.');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expectAccessible(page, 'menu ponsel');
+  if (shots) await page.screenshot({ path: `${shots}/menu-ponsel.png` });
+  await page.getByRole('link', { name: 'Event', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Tim', exact: true })).toBeHidden();
   await visit(page, '/reset/baru', 'Buat kata sandi baru', 'sandi-baru');
   await visit(page, '/undangan#x', 'Undangan tim', 'undangan');
   await visit(page, '/tidak-ada', 'Halaman tidak ditemukan', 'tidak-ada');

@@ -70,7 +70,7 @@ test('jatah gratis, aktivasi, dan verifikasi dua langkah', async ({ page }) => {
   await page.getByRole('button', { name: 'Terbitkan event' }).click();
   await expect(page.getByRole('alert')).toContainText('Jatah event gratis');
   await page.getByRole('link', { name: 'Lihat paket berbayar' }).click();
-  await page.getByRole('button', { name: 'Ajukan aktivasi' }).click();
+  await page.getByRole('button', { name: 'Ajukan Event Pass 3 hari' }).click();
   await expect(page.getByText('Menunggu aktivasi')).toBeVisible();
 
   await page.getByRole('link', { name: 'Pengaturan' }).click();
@@ -96,7 +96,7 @@ test('jatah gratis, aktivasi, dan verifikasi dua langkah', async ({ page }) => {
 test('undangan membawa staf ke tim dengan akses terbatas', async ({ page, browser }) => {
   await signUp(page, 'pemilik@contoh.test', 'Tim Besar');
   await createEvent(page, 'Pesta kantor');
-  await page.getByRole('link', { name: 'Pengaturan' }).click();
+  await page.getByRole('link', { name: 'Tim', exact: true }).click();
   await page.getByLabel('Email').fill('kru@contoh.test');
   await page.getByRole('button', { name: 'Buat undangan' }).click();
   const link = await page.getByLabel('Tautan undangan').inputValue();

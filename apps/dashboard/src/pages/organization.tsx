@@ -14,7 +14,7 @@ export function CreateOrganizationPage({ email }: { email: string }) {
   const create = useMutation({
     mutationFn: () => api<Organization>('POST', '/v1/organizations', { name }),
     onSuccess: async (organization) => {
-      await navigate({ to: '/events' });
+      await navigate({ to: '/' });
       switchOrganization(organization.id);
     },
   });
@@ -65,7 +65,7 @@ export function InvitationPage() {
   const accept = useMutation({
     mutationFn: () => api<Organization>('POST', '/v1/invitations/accept', { token }),
     onSuccess: async (organization) => {
-      await navigate({ to: '/events' });
+      await navigate({ to: '/' });
       switchOrganization(organization.id);
     },
   });

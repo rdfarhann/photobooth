@@ -1,4 +1,4 @@
-import { FREE_PLAN, type CreateEvent, type Event } from '@photobooth/contracts';
+import { FREE_PLAN, MAX_RETENTION_DAYS, type CreateEvent, type Event } from '@photobooth/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -11,7 +11,7 @@ import { Button, Failure, Field, Notice, toast } from '../ui';
 function times(event: Event | undefined) {
   if (!event) return { date: '', from: '10:00', until: '14:00', lastDate: '', manyDays: false };
   const start = toLocalInput(event.startsAt, event.timezone);
-  const end = toLocalInput(event.endsAt, event.timezone);
+  const end = toLocalInput(event.endsAt ?? event.startsAt, event.timezone);
   const [date = '', from = ''] = start.split('T');
   const [lastDate = '', until = ''] = end.split('T');
   const sameNight = lastDate === date || (lastDate === nextDay(date) && until <= from);
@@ -37,8 +37,22 @@ const LIMITS: { value: Event['sessionLimit']; label: string; help: string }[] = 
   { value: 'free', label: 'Tanpa batas', help: 'Cocok untuk acara santai tanpa antrean.' },
 ];
 
+const KINDS: { value: Event['kind']; label: string; help: string }[] = [
+  {
+    value: 'event',
+    label: 'Event sekali acara',
+    help: 'Berlangsung di hari tertentu, misalnya pernikahan atau wisuda.',
+  },
+  {
+    value: 'booth',
+    label: 'Booth tetap',
+    help: 'Berjalan terus di satu tempat, misalnya photobox di mal. Butuh paket Bulanan atau Tahunan.',
+  },
+];
+
 function initial(event: Event | undefined) {
   return {
+    kind: event?.kind ?? 'event',
     name: event?.name ?? '',
     ...times(event),
     timezone: event?.timezone ?? 'Asia/Jakarta',
@@ -47,6 +61,7 @@ function initial(event: Event | undefined) {
     sessionMinutes: event?.sessionMinutes ?? 3,
     maxRetakes: event?.maxRetakes ?? 2,
     shareRawPhotos: event?.shareRawPhotos ?? true,
+    photoAgain: event?.photoAgain ?? true,
     headline: event?.branding.headline ?? '',
   };
 }
@@ -63,8 +78,21 @@ export function EventForm({ event }: { event?: Event }) {
   const overnight = !form.manyDays && form.until !== '' && form.until <= form.from;
   const lastDate = form.manyDays ? form.lastDate : overnight ? nextDay(form.date) : form.date;
 
+  const fixed = form.kind === 'booth';
+  /** Masa aktif paket sudah berjalan, jadi waktu mulainya terkunci. */
+  const locked = !fixed && event?.plan != null && event.plan.state !== 'scheduled';
+  /** Yang tidak diubah dikirim apa adanya, karena isian jam tidak menyimpan detik. */
+  const keep = (value: string, saved: string | null | undefined) =>
+    saved && toLocalInput(saved, form.timezone) === value
+      ? saved
+      : fromLocalInput(value, form.timezone);
+
   const save = useMutation({
     mutationFn: () => {
+      const startsAt = fixed
+        ? (event?.startsAt ?? new Date().toISOString())
+        : keep(`${form.date}T${form.from}`, event?.startsAt);
+      const endsAt = fixed ? null : keep(`${lastDate}T${form.until}`, event?.endsAt);
       const input: CreateEvent = {
         name: form.name,
         timezone: form.timezone,
@@ -73,16 +101,17 @@ export function EventForm({ event }: { event?: Event }) {
         sessionMinutes: form.sessionMinutes,
         maxRetakes: form.maxRetakes,
         shareRawPhotos: form.shareRawPhotos,
-        startsAt: fromLocalInput(`${form.date}T${form.from}`, form.timezone),
-        endsAt: fromLocalInput(`${lastDate}T${form.until}`, form.timezone),
+        photoAgain: form.photoAgain,
+        startsAt,
+        endsAt,
         branding: { ...event?.branding, headline: form.headline.trim() },
       };
-      if (Date.parse(input.endsAt) <= Date.parse(input.startsAt)) {
+      if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
         throw new Error('Waktu selesai harus setelah waktu mulai.');
       }
       return event
         ? api<Event>('PATCH', `/v1/events/${event.id}`, input)
-        : api<Event>('POST', '/v1/events', input);
+        : api<Event>('POST', '/v1/events', { ...input, kind: form.kind });
     },
     onSuccess: (saved) => {
       eventChanged(saved);
@@ -107,7 +136,30 @@ export function EventForm({ event }: { event?: Event }) {
         save.mutate();
       }}
     >
-      <Field label="Nama event" hint="Tercetak di strip dan tampil di layar booth.">
+      {!event && (
+        <fieldset className="choices">
+          <legend>Jenis</legend>
+          {KINDS.map(({ value, label, help }) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="kind"
+                checked={form.kind === value}
+                onChange={() => {
+                  set({ kind: value, photoAgain: value === 'event' });
+                }}
+              />
+              <span>
+                <strong>{label}</strong> {help}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <Field
+        label={fixed ? 'Nama booth tetap' : 'Nama event'}
+        hint="Tercetak di strip dan tampil di layar booth."
+      >
         {(p) => (
           <input
             {...p}
@@ -120,63 +172,73 @@ export function EventForm({ event }: { event?: Event }) {
           />
         )}
       </Field>
-      <div className="columns">
-        <Field label={form.manyDays ? 'Hari pertama' : 'Tanggal'}>
-          {(p) => (
-            <input
-              {...p}
-              type="date"
-              required
-              value={form.date}
-              onChange={(e) => {
-                set({ date: e.target.value });
-              }}
-            />
-          )}
-        </Field>
-        {form.manyDays && (
-          <Field label="Hari terakhir">
+      {!fixed && (
+        <div className="columns">
+          <Field label={form.manyDays ? 'Hari pertama' : 'Tanggal'}>
             {(p) => (
               <input
                 {...p}
                 type="date"
                 required
-                min={form.date}
-                value={form.lastDate}
+                disabled={locked}
+                value={form.date}
                 onChange={(e) => {
-                  set({ lastDate: e.target.value });
+                  set({ date: e.target.value });
                 }}
               />
             )}
           </Field>
-        )}
-        <Field label="Jam mulai">
-          {(p) => (
-            <input
-              {...p}
-              type="time"
-              required
-              value={form.from}
-              onChange={(e) => {
-                set({ from: e.target.value });
-              }}
-            />
+          {form.manyDays && (
+            <Field label="Hari terakhir">
+              {(p) => (
+                <input
+                  {...p}
+                  type="date"
+                  required
+                  min={form.date}
+                  value={form.lastDate}
+                  onChange={(e) => {
+                    set({ lastDate: e.target.value });
+                  }}
+                />
+              )}
+            </Field>
           )}
-        </Field>
-        <Field label="Jam selesai" {...(overnight ? { hint: 'Selesai keesokan harinya.' } : {})}>
-          {(p) => (
-            <input
-              {...p}
-              type="time"
-              required
-              value={form.until}
-              onChange={(e) => {
-                set({ until: e.target.value });
-              }}
-            />
-          )}
-        </Field>
-      </div>
+          <Field label="Jam mulai">
+            {(p) => (
+              <input
+                {...p}
+                type="time"
+                required
+                disabled={locked}
+                value={form.from}
+                onChange={(e) => {
+                  set({ from: e.target.value });
+                }}
+              />
+            )}
+          </Field>
+          <Field label="Jam selesai" {...(overnight ? { hint: 'Selesai keesokan harinya.' } : {})}>
+            {(p) => (
+              <input
+                {...p}
+                type="time"
+                required
+                value={form.until}
+                onChange={(e) => {
+                  set({ until: e.target.value });
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      )}
+      {locked && (
+        <Notice>
+          Masa aktif paket sudah berjalan, jadi waktu mulai tidak bisa diubah. Hubungi sawostudio
+          bila acaranya diundur.
+        </Notice>
+      )}
       <fieldset className="choices">
         <legend>Batas sesi foto</legend>
         {LIMITS.map(({ value, label, help }) => (
@@ -246,16 +308,18 @@ export function EventForm({ event }: { event?: Event }) {
         <summary>Pengaturan lain</summary>
         <div className="stack">
           <p>Boleh dilewati. Isian ini sudah cocok untuk kebanyakan event.</p>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={form.manyDays}
-              onChange={(e) => {
-                set({ manyDays: e.target.checked, lastDate: form.lastDate || form.date });
-              }}
-            />
-            <span>Event berlangsung lebih dari satu hari</span>
-          </label>
+          {!fixed && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.manyDays}
+                onChange={(e) => {
+                  set({ manyDays: e.target.checked, lastDate: form.lastDate || form.date });
+                }}
+              />
+              <span>Event berlangsung lebih dari satu hari</span>
+            </label>
+          )}
           <Field label="Zona waktu">
             {(p) => (
               <select
@@ -289,9 +353,9 @@ export function EventForm({ event }: { event?: Event }) {
             <Field
               label="Simpan foto selama (hari)"
               hint={
-                event?.tier === 'paid'
+                fixed || event?.tier === 'paid'
                   ? 'Setelah itu foto dihapus otomatis.'
-                  : `Event gratis disimpan paling lama ${FREE_PLAN.retentionDays} hari.`
+                  : `Demo gratis disimpan paling lama ${FREE_PLAN.retentionDays} hari.`
               }
             >
               {(p) => (
@@ -299,7 +363,7 @@ export function EventForm({ event }: { event?: Event }) {
                   {...p}
                   type="number"
                   min={1}
-                  max={90}
+                  max={MAX_RETENTION_DAYS}
                   required
                   value={form.retentionDays}
                   onChange={(e) => {
@@ -318,6 +382,16 @@ export function EventForm({ event }: { event?: Event }) {
               }}
             />
             <span>Tamu juga boleh mengunduh foto satuan, bukan hanya stripnya</span>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.photoAgain}
+              onChange={(e) => {
+                set({ photoAgain: e.target.checked });
+              }}
+            />
+            <span>Tampilkan tombol “Foto lagi” di layar hasil</span>
           </label>
         </div>
       </details>

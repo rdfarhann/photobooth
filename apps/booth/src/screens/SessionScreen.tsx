@@ -4,7 +4,7 @@ import { slotToPixels } from '@photobooth/imaging';
 import { useMachine } from '@xstate/react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { fromPromise } from 'xstate';
-import { useBoothLink } from '../booth-link/store';
+import { useBoothLink, useClosed } from '../booth-link/store';
 import { CameraProblem } from '../camera-ui/CameraProblem';
 import { CameraStage } from '../camera-ui/CameraStage';
 import { Guide } from '../camera-ui/Guide';
@@ -117,7 +117,8 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
   const t = useTexts();
   const videoRef = useRef<HTMLVideoElement>(null);
   const { config } = useBoothLink();
-  const { interrupted } = useStorage();
+  const { interrupted, localSessions } = useStorage();
+  const closed = useClosed(localSessions);
   const overlays = useOverlays();
   const templates = useMemo(() => templatesOf(config, overlays), [config, overlays]);
   const limit = limitOf(config?.event);
@@ -368,10 +369,14 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
           canvas={session.template.canvas}
           session={session}
           onDone={reset}
-          onAgain={() => {
-            wakeSound();
-            agree(session.template, session.consent.galleryOptIn);
-          }}
+          onAgain={
+            closed || config?.event?.photoAgain === false
+              ? undefined
+              : () => {
+                  wakeSound();
+                  agree(session.template, session.consent.galleryOptIn);
+                }
+          }
         />
       )}
     </>

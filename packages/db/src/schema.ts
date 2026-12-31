@@ -14,6 +14,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
   type PgTableExtraConfigValue,
@@ -47,6 +48,9 @@ export const organizations = app.table(
     id: uuid('id').primaryKey(),
     name: text('name').notNull(),
     slug: text('slug').notNull().unique(),
+    /** Diatur pemilik sawostudio. Booth berhenti menerima tamu, foto lama tetap bisa dibuka. */
+    suspendedAt: time('suspended_at'),
+    suspendedReason: text('suspended_reason'),
     createdAt: createdAt(),
   },
   (t) => [tenantPolicy(t.id)],
@@ -96,6 +100,29 @@ export const platformAdmins = app
   .table('platform_admins', { userId: uuid('user_id').primaryKey(), createdAt: createdAt() })
   .enableRLS();
 
+// ---- Paket
+/** Katalog untuk semua organisasi. Hanya app.save_plan() yang mengubahnya. */
+export const plans = app.table(
+  'plans',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: ['event', 'booth', 'any'] }).notNull(),
+    price: integer('price').notNull(),
+    days: integer('days').notNull(),
+    devices: integer('devices').notNull(),
+    offered: boolean('offered').notNull(),
+    sortOrder: integer('sort_order').notNull(),
+    updatedBy: uuid('updated_by'),
+    updatedAt: time('updated_at'),
+  },
+  (t) => [
+    check('plans_kind', sql`${t.kind} in ('event', 'booth', 'any')`),
+    check('plans_numbers', sql`${t.price} >= 0 and ${t.days} > 0 and ${t.devices} > 0`),
+    pgPolicy('read_all', { for: 'select', using: sql`true` }),
+  ],
+);
+
 // ---- Event dan booth
 export const events = app.table(
   'events',
@@ -103,6 +130,10 @@ export const events = app.table(
     id: uuid('id').primaryKey(),
     orgId: orgId(),
     name: text('name').notNull(),
+    /** `booth` adalah booth tetap: berjalan selama paketnya aktif, tanpa waktu selesai. */
+    kind: text('kind', { enum: ['event', 'booth'] })
+      .notNull()
+      .default('event'),
     status: text('status', { enum: ['draft', 'published', 'live', 'ended', 'archived'] })
       .notNull()
       .default('draft'),
@@ -110,7 +141,7 @@ export const events = app.table(
       .notNull()
       .default('free'),
     startsAt: time('starts_at').notNull(),
-    endsAt: time('ends_at').notNull(),
+    endsAt: time('ends_at'),
     timezone: text('timezone').notNull(),
     retentionDays: integer('retention_days').notNull(),
     // Nilai bawaannya untuk event dari sebelum pilihan ini ada.
@@ -120,7 +151,13 @@ export const events = app.table(
     sessionMinutes: integer('session_minutes').notNull().default(3),
     maxRetakes: integer('max_retakes').notNull(),
     shareRawPhotos: boolean('share_raw_photos').notNull(),
+    photoAgain: boolean('photo_again').notNull().default(true),
     branding: jsonb('branding').$type<{ accent?: string; headline?: string }>().notNull(),
+    // Masa aktif. API tidak punya hak mengubahnya; hanya fungsi khusus pemilik sawostudio.
+    planId: text('plan_id').references(() => plans.id),
+    paidFrom: time('paid_from'),
+    paidUntil: time('paid_until'),
+    maxDevices: integer('max_devices').notNull().default(1),
     createdAt: createdAt(),
   },
   (t) => [
@@ -128,17 +165,23 @@ export const events = app.table(
     index().on(t.orgId, t.startsAt.desc(), t.id.desc()),
     check('events_status', sql`${t.status} in ('draft', 'published', 'live', 'ended', 'archived')`),
     check('events_tier', sql`${t.tier} in ('free', 'paid')`),
+    check('events_kind', sql`${t.kind} in ('event', 'booth')`),
+    check('events_no_end', sql`(${t.kind} = 'booth') = (${t.endsAt} is null)`),
+    check(
+      'events_paid',
+      sql`(${t.tier} = 'paid') = (${t.paidFrom} is not null) and (${t.paidFrom} is null) = (${t.paidUntil} is null) and ${t.paidUntil} > ${t.paidFrom}`,
+    ),
     check('events_time', sql`${t.endsAt} > ${t.startsAt}`),
     check('events_retention', sql`${t.retentionDays} between 1 and 90`),
     check('events_session_limit', sql`${t.sessionLimit} in ('time', 'retakes', 'free')`),
     check('events_session_minutes', sql`${t.sessionMinutes} between 1 and 30`),
     check('events_retakes', sql`${t.maxRetakes} between 0 and 5`),
     tenantPolicy(t.orgId),
-    // Event berbayar hanya lewat app.activate_event().
+    // Masa aktif hanya lewat app.activate_order() dan app.adjust_plan().
     pgPolicy('insert_free', {
       as: 'restrictive',
       for: 'insert',
-      withCheck: sql`${t.tier} = 'free'`,
+      withCheck: sql`${t.tier} = 'free' and ${t.paidUntil} is null and ${t.planId} is null and ${t.maxDevices} = 1`,
     }),
   ],
 );
@@ -219,32 +262,56 @@ export const pairingCodes = app.table(
   ],
 );
 
-export const activations = app.table(
-  'activations',
+/** Pengajuan dan riwayat paket. Harga disalin, supaya riwayat tidak berubah saat harga diganti. */
+export const orders = app.table(
+  'orders',
   {
-    eventId: uuid('event_id').primaryKey(),
+    id: uuid('id').primaryKey(),
     orgId: orgId(),
+    eventId: uuid('event_id').notNull(),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => plans.id),
+    planName: text('plan_name').notNull(),
+    price: integer('price').notNull(),
+    days: integer('days').notNull(),
+    devices: integer('devices').notNull(),
+    status: text('status', { enum: ['requested', 'active', 'rejected'] })
+      .notNull()
+      .default('requested'),
     requestedBy: uuid('requested_by').notNull(),
     requestedAt: time('requested_at').notNull().defaultNow(),
-    activatedBy: uuid('activated_by'),
-    activatedAt: time('activated_at'),
+    decidedBy: uuid('decided_by'),
+    decidedAt: time('decided_at'),
     paymentReference: text('payment_reference'),
+    note: text('note'),
+    startsAt: time('starts_at'),
+    endsAt: time('ends_at'),
   },
   (t) => [
+    index().on(t.orgId, t.requestedAt.desc()),
+    uniqueIndex('orders_one_open')
+      .on(t.eventId)
+      .where(sql`${t.status} = 'requested'`),
+    index()
+      .on(t.decidedAt)
+      .where(sql`${t.status} = 'active'`),
     foreignKey({
-      name: 'activations_event',
+      name: 'orders_event',
       columns: [t.eventId, t.orgId],
       foreignColumns: [events.id, events.orgId],
     }),
+    check('orders_status', sql`${t.status} in ('requested', 'active', 'rejected')`),
+    check('orders_decided', sql`(${t.status} = 'requested') = (${t.decidedAt} is null)`),
     check(
-      'activations_complete',
-      sql`(${t.activatedAt} is null) = (${t.activatedBy} is null) and (${t.activatedAt} is null) = (${t.paymentReference} is null)`,
+      'orders_active',
+      sql`${t.status} <> 'active' or (${t.paymentReference} is not null and ${t.endsAt} is not null)`,
     ),
     tenantPolicy(t.orgId),
     pgPolicy('insert_request', {
       as: 'restrictive',
       for: 'insert',
-      withCheck: sql`${t.activatedAt} is null`,
+      withCheck: sql`${t.status} = 'requested'`,
     }),
   ],
 );
@@ -494,6 +561,7 @@ export const auditLogs = app.table(
     actorId: uuid('actor_id'),
     action: text('action').notNull(),
     targetId: uuid('target_id'),
+    note: text('note'),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.orgId, t.createdAt.desc()), tenantPolicy(t.orgId)],

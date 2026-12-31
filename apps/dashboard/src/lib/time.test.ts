@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromLocalInput, schedule, toLocalInput } from './time';
+import { fromLocalInput, schedule, toLocalInput, until } from './time';
 
 describe('waktu event', () => {
   it.each([
@@ -11,6 +11,18 @@ describe('waktu event', () => {
   ])('%s di %s', (local, zone, utc) => {
     expect(fromLocalInput(local, zone)).toBe(utc);
     expect(toLocalInput(utc, zone)).toBe(local);
+  });
+
+  it('booth tetap tidak punya waktu selesai', () => {
+    const booth = { startsAt: '2027-02-14T02:00:00Z', endsAt: null, timezone: 'Asia/Jakarta' };
+    expect(schedule(booth)).toBe('Booth tetap, sejak 14 Februari 2027');
+  });
+
+  it('sisa hari dibulatkan ke atas', () => {
+    const now = Date.parse('2027-02-14T00:00:00Z');
+    expect(until('2027-02-17T00:00:00Z', now)).toBe('3 hari lagi');
+    expect(until('2027-02-15T12:00:00Z', now)).toBe('2 hari lagi');
+    expect(until('2027-02-14T05:00:00Z', now)).toBe('kurang dari sehari lagi');
   });
 
   it('menampilkan jadwal di zona event', () => {

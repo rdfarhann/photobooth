@@ -507,9 +507,9 @@ img {
 }
 .tickets {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.8rem;
-  margin-top: 2.2rem;
+  margin-top: 1rem;
 }
 .tickets article {
   display: grid;
@@ -533,8 +533,18 @@ img {
   border-top: 2px dotted var(--chrome-dark);
   font-size: 1.12rem;
 }
-.tickets p {
-  font-weight: 700;
+.tickets .price {
+  font: 400 2rem/1.1 var(--display);
+  color: var(--velvet);
+}
+.tickets .price span {
+  font: 600 1.05rem var(--body);
+  color: var(--deep);
+  white-space: nowrap;
+}
+.group {
+  margin-top: 2.4rem;
+  font-size: 1.25rem;
 }
 
 .columns {

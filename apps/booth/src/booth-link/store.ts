@@ -5,13 +5,14 @@ import {
   type Heartbeat,
   type PairedBooth,
 } from '@photobooth/contracts';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
+import { boothTime, closedReason, type BoothClock, type ClosedReason } from './access';
 import { hashPin } from './pin';
 
 const KEY = 'booth.link';
 const HEARTBEAT_MS = 60_000;
-export const APP_VERSION = '0.8.2';
+export const APP_VERSION = '0.9.0';
 
 const linkSchema = z.object({
   token: z.string(),
@@ -19,6 +20,7 @@ const linkSchema = z.object({
   /** Kosong selama PIN belum dibuat. */
   pinHash: z.string(),
   config: boothConfigSchema,
+  clock: z.object({ server: z.number(), local: z.number(), seen: z.number() }),
 });
 type Link = z.infer<typeof linkSchema>;
 
@@ -31,21 +33,45 @@ export interface BoothLink {
   revoked: boolean;
 }
 
+const unlimitedAccess = (): BoothConfig['access'] => ({
+  suspended: false,
+  until: null,
+  paidUntil: null,
+  offlineDays: null,
+  serverTime: new Date().toISOString(),
+});
+
 /** Data dari versi sebelumnya belum punya beberapa isian ini. Nilainya datang pada pembaruan pertama. */
 function upgrade(saved: unknown): unknown {
   const old = saved as {
-    config?: { galleryUrl?: string; event?: object | null; templates?: object[] };
+    config?: {
+      galleryUrl?: string;
+      event?: { retentionDays?: number } | null;
+      templates?: object[];
+      limits?: object;
+      access?: object;
+    };
+    clock?: BoothClock;
   } | null;
   if (!old?.config) return saved;
+  const now = Date.now();
   return {
+    clock: { server: now, local: now, seen: now },
     ...old,
     config: {
       galleryUrl: '',
+      access: unlimitedAccess(),
       ...old.config,
+      limits: { limitedUntil: null, ...old.config.limits },
       event: old.config.event && {
         sessionLimit: 'retakes',
         sessionMinutes: 3,
+        kind: 'event',
+        plan: null,
+        requestedPlan: null,
+        photoAgain: true,
         ...old.config.event,
+        retentionDays: Math.min(old.config.event.retentionDays ?? 30, 30),
       },
       templates: old.config.templates?.map((template) => ({ frame: null, ...template })),
     },
@@ -115,10 +141,13 @@ export async function pair(code: string, keepPin: boolean): Promise<void> {
     booth: { id: crypto.randomUUID(), name: 'Booth' },
     event: null,
     templates: [],
-    limits: { maxSessions: null, sessionsUsed: 0, watermark: false },
+    limits: { maxSessions: null, sessionsUsed: 0, watermark: false, limitedUntil: null },
+    access: unlimitedAccess(),
     galleryUrl: '',
   };
+  const now = Date.now();
   save({
+    clock: link?.clock ?? { server: now, local: now, seen: now },
     token,
     salt: link?.salt ?? crypto.randomUUID(),
     pinHash: keepPin ? (link?.pinHash ?? '') : '',
@@ -175,9 +204,47 @@ export const refresh = () =>
   contact(async () => {
     if (!link) return;
     const config = boothConfigSchema.parse(await boothApi<BoothConfig>('GET', '/v1/booth/config'));
-    save({ ...link, config });
+    const server = Date.parse(config.access.serverTime);
+    startedAt = performance.now();
+    save({ ...link, config, clock: { server, local: Date.now(), seen: server } });
     update({ config });
   });
+
+/** Kapan `clock.seen` terakhir disimpan, menurut jam yang tidak bisa diubah. */
+let startedAt = performance.now();
+const now = () => (link ? boothTime(link.clock, Date.now(), performance.now() - startedAt) : 0);
+
+/** Disimpan tiap menit, supaya waktu yang sudah berjalan tidak hilang saat booth ditutup. */
+function rememberTime(): void {
+  if (!link) return;
+  const seen = now();
+  startedAt = performance.now();
+  save({ ...link, clock: { ...link.clock, seen } });
+}
+
+export function closedNow(localSessions: number): ClosedReason | null {
+  if (!link || !state.config) return null;
+  const { config } = state;
+  const used = config.limits.sessionsUsed + localSessions;
+  return closedReason(config, used, now(), link.clock.server);
+}
+
+const CHECK_MS = 10_000;
+
+/** Diperiksa berkala, karena masa aktif bisa habis saat layar sedang terbuka. */
+export function useClosed(localSessions: number): ClosedReason | null {
+  useBoothLink();
+  const [, check] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      check((n) => n + 1);
+    }, CHECK_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return closedNow(localSessions);
+}
 
 export async function freeBytes(): Promise<number | null> {
   try {
@@ -201,6 +268,7 @@ let condition: Condition = {
 };
 
 async function report(): Promise<void> {
+  rememberTime();
   if (!link || state.revoked) return;
   const health: Heartbeat = {
     appVersion: APP_VERSION,
@@ -217,14 +285,14 @@ async function report(): Promise<void> {
 /** Melapor setiap menit, sekaligus mengambil perubahan event. */
 export function startReporting(current: Condition): () => void {
   condition = current;
-  const now = () => void report();
+  const tell = () => void report();
   // Kamera butuh waktu untuk siap; laporan pertama menunggunya sebentar.
-  const first = setTimeout(now, 3_000);
-  const timer = setInterval(now, HEARTBEAT_MS);
-  window.addEventListener('online', now);
+  const first = setTimeout(tell, 3_000);
+  const timer = setInterval(tell, HEARTBEAT_MS);
+  window.addEventListener('online', tell);
   return () => {
     clearTimeout(first);
     clearInterval(timer);
-    window.removeEventListener('online', now);
+    window.removeEventListener('online', tell);
   };
 }

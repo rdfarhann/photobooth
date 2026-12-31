@@ -414,13 +414,22 @@ function Security() {
   );
 }
 
+export function TeamPage() {
+  const { canManage } = useMe();
+  return (
+    <>
+      <h1>Tim</h1>
+      {canManage ? <Members /> : <Notice>Daftar anggota hanya untuk pemilik dan admin.</Notice>}
+    </>
+  );
+}
+
 export function SettingsPage() {
-  const { current, canManage, isOwner } = useMe();
+  const { current, isOwner } = useMe();
   return (
     <>
       <h1>Pengaturan</h1>
       {isOwner && <OrganizationName key={current?.id} />}
-      {canManage && <Members />}
       <Security />
     </>
   );

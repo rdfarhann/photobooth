@@ -3,7 +3,7 @@ import { getTableColumns, getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  activateEvent,
+  activateOrder,
   resolveQr,
   schema,
   withOrg,
@@ -16,7 +16,7 @@ import { openTestDatabase, seedTenant, sha256, type Tenant } from './fixture';
 const tables = Object.values(schema).filter((t) => is(t, PgTable));
 const names = tables.map((t) => getTableName(t));
 /** Tabel yang memang bukan milik satu organisasi. Tabel lain wajib lolos semua tes di bawah. */
-const shared = ['photo_layouts', 'platform_admins'];
+const shared = ['photo_layouts', 'plans', 'platform_admins'];
 const tenantTables = names.filter((n) => !shared.includes(n));
 const orgColumn = (table: string) => sql.identifier(table === 'organizations' ? 'id' : 'org_id');
 const ref = (table: string) => sql`app.${sql.identifier(table)}`;
@@ -165,7 +165,11 @@ describe('hak role API', () => {
     ['menghapus event', sql`delete from app.events`],
     ['mengubah audit log', sql`update app.audit_logs set action = 'x'`],
     ['menghapus audit log', sql`delete from app.audit_logs`],
-    ['mengaktifkan sendiri', sql`update app.activations set activated_at = now()`],
+    ['mengaktifkan sendiri', sql`update app.orders set status = 'active'`],
+    ['memperpanjang masa aktif', sql`update app.events set paid_until = now()`],
+    ['menambah batas laptop', sql`update app.events set max_devices = 9`],
+    ['mengubah harga paket', sql`update app.plans set price = 0`],
+    ['membuka blokir sendiri', sql`update app.organizations set suspended_at = null`],
     ['mengubah katalog layout', sql`update app.photo_layouts set name = 'x'`],
     ['membaca daftar platform admin', sql`select * from app.platform_admins`],
     [
@@ -180,6 +184,25 @@ describe('hak role API', () => {
     const insert = sql`insert into app.events
       (id, org_id, name, tier, starts_at, ends_at, timezone, retention_days, max_retakes, share_raw_photos, branding)
       values (${randomUUID()}, ${a.orgId}, 'x', 'paid', now(), now() + interval '1 hour', 'UTC', 1, 1, true, '{}')`;
+    await expect(asA(insert)).resolves.toContain('row-level security');
+  });
+
+  it('ditolak: membuat event gratis dengan masa aktif atau batas laptop sendiri', async () => {
+    for (const [column, value] of [
+      ['max_devices', sql`5`],
+      ['plan_id', sql`'yearly'`],
+    ] as const) {
+      const insert = sql`insert into app.events
+        (id, org_id, name, starts_at, ends_at, timezone, retention_days, max_retakes, share_raw_photos, branding, ${sql.identifier(column)})
+        values (${randomUUID()}, ${a.orgId}, 'x', now(), now() + interval '1 hour', 'UTC', 1, 1, true, '{}', ${value})`;
+      await expect(asA(insert)).resolves.toContain('row-level security');
+    }
+  });
+
+  it('ditolak: mengajukan paket yang langsung aktif', async () => {
+    const insert = sql`insert into app.orders
+      (id, org_id, event_id, plan_id, plan_name, price, days, devices, status, requested_by, decided_at, payment_reference, ends_at)
+      values (${randomUUID()}, ${a.orgId}, ${a.eventId}, 'yearly', 'x', 0, 365, 1, 'active', ${a.userId}, now(), 'x', now())`;
     await expect(asA(insert)).resolves.toContain('row-level security');
   });
 
@@ -248,22 +271,31 @@ describe('resolve_qr', () => {
   });
 });
 
-describe('activate_event', () => {
-  const activate = (eventId: string, adminId: string) =>
+describe('activate_order', () => {
+  const activate = (orderId: string, adminId: string) =>
     withoutOrg(connection.db, (tx) =>
-      activateEvent(tx, { eventId, adminId, reference: 'TRF-001', auditId: randomUUID() }),
+      activateOrder(tx, { orderId, adminId, reference: 'TRF-001', auditId: randomUUID() }),
     );
 
   it('hanya untuk platform admin, dan aman diulang', async () => {
     const admin = randomUUID();
     await connection.db.insert(schema.platformAdmins).values({ userId: admin });
-    await expect(activate(a.eventId, a.userId)).resolves.toBe('forbidden');
+    const [order] = rows(
+      await connection.db.execute(sql`select id from app.orders where event_id = ${a.eventId}`),
+    );
+    const id = String(order?.id);
+    await expect(activate(id, a.userId)).resolves.toBe('forbidden');
     await expect(activate(randomUUID(), admin)).resolves.toBe('not_found');
-    await expect(activate(a.eventId, admin)).resolves.toBe('activated');
-    await expect(activate(a.eventId, admin)).resolves.toBe('already_active');
+    await expect(activate(id, admin)).resolves.toBe('done');
+    await expect(activate(id, admin)).resolves.toBe('already_decided');
     const [event] = rows(
       await connection.db.execute(sql`select tier from app.events where id = ${a.eventId}`),
     );
     expect(event?.tier).toBe('paid');
+    // Menggeser jadwal event yang masa aktifnya sudah berjalan ditolak database sendiri.
+    const move = sql`update app.events set starts_at = starts_at + interval '1 hour'`;
+    await expect(
+      reason(withOrg(connection.db, a.orgId, (tx) => tx.execute(move))),
+    ).resolves.toContain('paid_event_started');
   });
 });

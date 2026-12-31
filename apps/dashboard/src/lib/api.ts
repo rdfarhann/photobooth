@@ -1,16 +1,22 @@
 import { ApiError, createApi } from '@photobooth/api-client';
 import type {
+  AdminOrder,
+  AdminSummary,
   Booth,
   CreatedInvitation,
+  Customer,
+  CustomerDetail,
   Event,
   EventGallery,
   Invitation,
   Me,
   Member,
+  Order,
   Page,
-  PendingActivation,
+  Plan,
   SavedTemplate,
   Session,
+  Summary,
 } from '@photobooth/contracts';
 import { QueryClient, queryOptions, infiniteQueryOptions } from '@tanstack/react-query';
 import { accessToken, requireSecondFactor, signOut } from './auth';
@@ -106,16 +112,40 @@ export const queries = {
     queryKey: ['invitations'],
     queryFn: () => api<Invitation[]>('GET', '/v1/invitations'),
   }),
-  activations: queryOptions({
-    queryKey: ['activations'],
-    queryFn: () => api<PendingActivation[]>('GET', '/v1/admin/activations'),
+  summary: queryOptions({
+    queryKey: ['summary'],
+    queryFn: () => api<Summary>('GET', '/v1/summary'),
+    refetchInterval: 30_000,
   }),
+  plans: queryOptions({ queryKey: ['plans'], queryFn: () => api<Plan[]>('GET', '/v1/plans') }),
+  orders: queryOptions({ queryKey: ['orders'], queryFn: () => api<Order[]>('GET', '/v1/orders') }),
+  adminSummary: queryOptions({
+    queryKey: ['admin', 'summary'],
+    queryFn: () => api<AdminSummary>('GET', '/v1/admin/summary'),
+    refetchInterval: 30_000,
+  }),
+  adminOrders: queryOptions({
+    queryKey: ['admin', 'orders'],
+    queryFn: () => api<AdminOrder[]>('GET', '/v1/admin/orders'),
+  }),
+  adminCustomers: (search: string) =>
+    queryOptions({
+      queryKey: ['admin', 'customers', search],
+      queryFn: () =>
+        api<Customer[]>('GET', `/v1/admin/customers?search=${encodeURIComponent(search)}`),
+    }),
+  adminCustomer: (id: string) =>
+    queryOptions({
+      queryKey: ['admin', 'customer', id],
+      queryFn: () => api<CustomerDetail>('GET', `/v1/admin/customers/${id}`),
+    }),
 };
 
 /** Menyimpan event terbaru dari server ke semua layar yang memakainya. */
 export function eventChanged(event: Event) {
   queryClient.setQueryData(queries.event(event.id).queryKey, event);
   void queryClient.invalidateQueries({ queryKey: ['events'] });
+  void queryClient.invalidateQueries({ queryKey: ['summary'] });
 }
 
 /** Pindah organisasi: tidak ada data organisasi lama yang boleh tersisa di layar. */

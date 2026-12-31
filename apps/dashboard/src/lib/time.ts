@@ -48,6 +48,7 @@ const format = (
   );
 
 export const longDate = (at: string, zone?: string) => format(at, zone, { dateStyle: 'long' });
+export const shortDate = (at: string) => format(at, undefined, { dateStyle: 'medium' });
 export const dateTime = (at: string, zone?: string) =>
   format(at, zone, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const dayOf = (at: string, zone: string) => format(at, zone, { day: 'numeric' });
@@ -57,8 +58,13 @@ const clock = (at: string, zone: string) =>
   format(at, zone, { hour: '2-digit', minute: '2-digit' });
 
 /** Contoh: 14 Februari 2027, 09.00–17.00 WIB. */
-export function schedule(event: { startsAt: string; endsAt: string; timezone: string }): string {
+export function schedule(event: {
+  startsAt: string;
+  endsAt: string | null;
+  timezone: string;
+}): string {
   const { startsAt, endsAt, timezone: zone } = event;
+  if (endsAt === null) return `Booth tetap, sejak ${longDate(startsAt, zone)}`;
   const start = `${longDate(startsAt, zone)}, ${clock(startsAt, zone)}`;
   const sameDay = longDate(startsAt, zone) === longDate(endsAt, zone);
   const end = sameDay ? clock(endsAt, zone) : `${longDate(endsAt, zone)}, ${clock(endsAt, zone)}`;
@@ -71,4 +77,14 @@ export function ago(at: string, now = Date.now()): string {
   if (minutes < 60) return `${minutes} menit lalu`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)} jam lalu`;
   return `${Math.floor(minutes / 1440)} hari lalu`;
+}
+
+/** `day` adalah tanggal tanpa jam, misalnya 2027-02-14. */
+export const weekday = (day: string) => format(`${day}T00:00:00Z`, 'UTC', { weekday: 'short' });
+export const monthName = (month: string) =>
+  format(`${month}-01T00:00:00Z`, 'UTC', { month: 'short' });
+
+export function until(at: string, now = Date.now()): string {
+  const days = Math.ceil((Date.parse(at) - now) / 86_400_000);
+  return days <= 1 ? 'kurang dari sehari lagi' : `${days} hari lagi`;
 }
