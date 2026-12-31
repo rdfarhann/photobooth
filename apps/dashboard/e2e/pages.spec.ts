@@ -79,6 +79,9 @@ test('layar booth', async ({ page }) => {
   if (await use.isVisible()) await use.click();
   await expect(page.getByRole('heading', { name: 'Pilih warna film' })).toBeVisible();
   await expectAccessible(page, 'pilih warna');
+  await page.getByRole('button', { name: 'Geser atau zoom foto' }).click();
+  await expectAccessible(page, 'geser foto');
+  await page.getByRole('button', { name: 'Simpan posisi' }).click();
   await page.getByRole('button', { name: 'Jadikan kartu' }).click();
   await expect(page.getByRole('heading', { name: 'Ini kartu kalian!' })).toBeVisible();
   await expectAccessible(page, 'hasil');

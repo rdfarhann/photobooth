@@ -1,6 +1,6 @@
 import type { Template } from '@photobooth/contracts';
 import { drawTemplate, scaledSize, type Look } from '@photobooth/imaging';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 const PREVIEW_WIDTH = 960;
 
@@ -34,10 +34,11 @@ interface Props {
   /** Kotak tempat pratinjau harus muat, dalam satuan gambar `--u`. */
   box: { width: number; height: number };
   label?: string;
+  children?: ReactNode;
 }
 
 /** Digambar oleh kode yang sama dengan strip hasil, hanya lebih kecil. */
-export function PreviewCanvas({ template, bitmaps, look, box, label }: Props) {
+export function PreviewCanvas({ template, bitmaps, look, box, label, children }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { width, height } = template.canvas;
   const units = Math.min(box.width, (box.height * width) / height);
@@ -78,6 +79,7 @@ export function PreviewCanvas({ template, bitmaps, look, box, label }: Props) {
         ref={ref}
         {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       />
+      {children}
     </div>
   );
 }

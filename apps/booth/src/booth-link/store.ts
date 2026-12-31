@@ -11,7 +11,7 @@ import { hashPin } from './pin';
 
 const KEY = 'booth.link';
 const HEARTBEAT_MS = 60_000;
-export const APP_VERSION = '0.8.1';
+export const APP_VERSION = '0.8.2';
 
 const linkSchema = z.object({
   token: z.string(),

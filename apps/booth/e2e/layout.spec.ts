@@ -107,6 +107,9 @@ for (const [name, layout] of [
     await page.clock.resume();
     await toEdit(page);
     await checkSizes(page, `edit-${name}`);
+    await page.getByRole('button', { name: 'Geser atau zoom foto' }).click();
+    await checkSizes(page, `atur-${name}`);
+    await page.getByRole('button', { name: 'Simpan posisi' }).click();
     await finish(page);
     await expect(page.getByRole('img', { name: 'Kode QR ke foto kalian' })).toBeVisible();
     await page.waitForTimeout(2600);

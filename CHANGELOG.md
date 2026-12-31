@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.2 — Arah foto, kotak bantu, geser dan zoom
+
+- Hasil foto sekarang searah dengan gambar di layar. Sebelumnya layar seperti cermin, tetapi hasilnya tidak.
+- **Cek perangkat** punya pilihan **Kamera seperti cermin**. Matikan bila tulisan di baju atau dekorasi harus terbaca benar; layar dan hasil berubah bersama.
+- Kotak bantu dan garis tengah tampil saat tamu bersiap dan selama hitung mundur. Garisnya tidak ikut terfoto dan bisa dimatikan di **Cek perangkat**.
+- Setelah semua foto selesai, tamu bisa menggeser dan memperbesar setiap foto: dengan mouse, jari, cubitan dua jari, roda mouse, atau tombol panah.
+- Tidak ada migrasi baru.
+
 ## 0.8.1 — Urutan sesi: frame, foto, warna, cetak
 
 - Tamu memilih frame sebelum memotret. Layar ini dilewati bila penyelenggara memakai frame sendiri.

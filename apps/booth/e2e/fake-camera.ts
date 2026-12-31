@@ -5,7 +5,7 @@ import { join } from 'node:path';
 const dir = join(tmpdir(), 'photobooth-e2e');
 export const FAKE_CAMERA = join(dir, 'camera.y4m');
 
-/** Kamera palsu: kiri merah, kanan biru. Cukup untuk membuktikan hasil tidak tercermin. */
+/** Kamera palsu: kiri merah, kanan biru. Cukup untuk membuktikan arah hasilnya. */
 export default function createFakeCamera() {
   const width = 1280;
   const height = 720;

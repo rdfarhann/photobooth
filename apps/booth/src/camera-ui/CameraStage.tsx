@@ -8,10 +8,11 @@ interface Props {
    * sama dengan `FOCUS_Y` di paket imaging. Tanpa rasio, seluruh gambar kamera ditampilkan.
    */
   slotRatio?: number;
+  mirror: boolean;
   children?: ReactNode;
 }
 
-export function CameraStage({ stream, videoRef, slotRatio, children }: Props) {
+export function CameraStage({ stream, videoRef, slotRatio, mirror, children }: Props) {
   const [cameraRatio, setCameraRatio] = useState(16 / 9);
 
   useEffect(() => {
@@ -28,6 +29,7 @@ export function CameraStage({ stream, videoRef, slotRatio, children }: Props) {
       <video
         ref={videoRef}
         className="stage-video"
+        data-mirror={mirror}
         autoPlay
         playsInline
         muted

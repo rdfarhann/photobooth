@@ -50,6 +50,16 @@ const id = {
   retake: 'Ulang foto',
   nextPhoto: (n: number) => `Lanjut foto ${n}`,
   nextFilter: 'Lanjut pilih warna',
+  adjust: 'Geser atau zoom foto',
+  adjustPhoto: (n: number) => `Atur foto ${n}`,
+  adjustArea: 'Geser foto dengan jari, mouse, atau tombol panah',
+  adjustHelp: (many: boolean): string =>
+    many
+      ? 'Geser fotonya langsung. Tekan foto lain di strip untuk mengaturnya.'
+      : 'Geser fotonya langsung, atau perbesar dengan zoom.',
+  zoom: 'Zoom',
+  adjustReset: 'Posisi awal',
+  adjustDone: 'Simpan posisi',
   print: 'Cetak',
   printing: 'Mencetak…',
   check: 'Sudah pas?',
@@ -131,6 +141,16 @@ const en: Texts = {
   retake: 'Retake',
   nextPhoto: (n) => `Next: photo ${n}`,
   nextFilter: 'Next: film look',
+  adjust: 'Move or zoom photos',
+  adjustPhoto: (n) => `Adjust photo ${n}`,
+  adjustArea: 'Move the photo with your finger, mouse, or arrow keys',
+  adjustHelp: (many) =>
+    many
+      ? 'Drag the photo. Tap another photo on the strip to adjust it.'
+      : 'Drag the photo, or use zoom to enlarge it.',
+  zoom: 'Zoom',
+  adjustReset: 'Reset',
+  adjustDone: 'Save position',
   print: 'Print',
   printing: 'Printing…',
   check: 'Happy with it?',

@@ -5,6 +5,7 @@ import { useBoothLink } from '../booth-link/store';
 import { CameraProblem } from '../camera-ui/CameraProblem';
 import { CameraStage } from '../camera-ui/CameraStage';
 import type { CameraState } from '../camera-ui/use-camera';
+import { guide, mirror } from '../camera-ui/options';
 import { compose, usesWorker } from '../imaging-client/compose';
 import { COUNTDOWNS } from '../settings';
 import { setSound, soundOn } from '../sound';
@@ -23,6 +24,8 @@ export function CheckScreen({ camera, countdown, onCountdown }: Props) {
   const linked = useBoothLink().config !== null;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [sound, setSoundState] = useState(soundOn);
+  const [mirrored, setMirrored] = useState(mirror.on);
+  const [guided, setGuided] = useState(guide.on);
   const [printer, setPrinterState] = useState(printerOn);
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -38,7 +41,7 @@ export function CheckScreen({ camera, countdown, onCountdown }: Props) {
     setResult(null);
     try {
       const fps = await measureFps(video);
-      const photo = await capturePhoto(video);
+      const photo = await capturePhoto(video, mirror.on());
       const composeMs: number[] = [];
       for (let i = 0; i < COMPOSE_RUNS; i++) {
         const photos = strip4.slots.map(() => photo);
@@ -98,7 +101,7 @@ export function CheckScreen({ camera, countdown, onCountdown }: Props) {
           {linked ? 'Kembali ke panel' : 'Kembali ke booth'}
         </a>
       </header>
-      <CameraStage stream={camera.stream} videoRef={videoRef}>
+      <CameraStage stream={camera.stream} videoRef={videoRef} mirror={mirrored}>
         {camera.error && <CameraProblem error={camera.error} onRetry={camera.retry} />}
       </CameraStage>
       <aside className="check-side">
@@ -136,6 +139,33 @@ export function CheckScreen({ camera, countdown, onCountdown }: Props) {
             </label>
           ))}
         </fieldset>
+        <label className="tick">
+          <input
+            type="checkbox"
+            checked={mirrored}
+            aria-describedby="mirror-help"
+            onChange={(e) => {
+              setMirrored(e.target.checked);
+              mirror.set(e.target.checked);
+            }}
+          />
+          <span>Kamera seperti cermin</span>
+        </label>
+        <p className="muted tick-help" id="mirror-help">
+          Hasil foto selalu searah dengan gambar di layar. Matikan bila tulisan di baju atau
+          dekorasi harus terbaca benar.
+        </p>
+        <label className="tick">
+          <input
+            type="checkbox"
+            checked={guided}
+            onChange={(e) => {
+              setGuided(e.target.checked);
+              guide.set(e.target.checked);
+            }}
+          />
+          <span>Kotak bantu posisi saat memotret</span>
+        </label>
         <label className="tick">
           <input
             type="checkbox"

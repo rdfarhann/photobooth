@@ -1,7 +1,7 @@
 import type { Template } from '@photobooth/contracts';
 import { applyFilter, type FilterId } from './filters';
 import { FRAME_INK, paintFrame, type FrameId } from './frames';
-import { coverCrop, slotToPixels, type Rect } from './geometry';
+import { adjustedCrop, slotToPixels, type Crop, type Rect } from './geometry';
 import { setJpegDpi } from './jpeg-dpi';
 
 export type TextVariables = Record<string, string>;
@@ -22,6 +22,8 @@ export interface Look {
   variables?: TextVariables;
   frame?: FrameId;
   filter?: FilterId;
+  /** Geseran dan zoom per foto. Yang kosong dipotong di tengah. */
+  crops?: readonly (Crop | undefined)[] | undefined;
   /** Frame PNG milik penyelenggara, digambar di atas foto. */
   overlay?: PhotoSource | undefined;
   /** Tanda di foto terakhir untuk event gratis. */
@@ -42,7 +44,7 @@ export function drawTemplate(
   ctx: Context2D,
   template: Template,
   photos: readonly PhotoSource[],
-  { variables = {}, frame = 'polos', filter = 'warna', overlay, watermark }: Look = {},
+  { variables = {}, frame = 'polos', filter = 'warna', crops, overlay, watermark }: Look = {},
   scale = 1,
 ): void {
   if (photos.length !== template.slots.length) {
@@ -61,7 +63,7 @@ export function drawTemplate(
     const photo = photos[i];
     if (!photo) return;
     const to = slotToPixels(slot, size);
-    const from = coverCrop(photo, to);
+    const from = adjustedCrop(photo, to, crops?.[i]);
     ctx.drawImage(photo, from.x, from.y, from.w, from.h, to.x, to.y, to.w, to.h);
     if (filter !== 'warna') {
       const pixels = ctx.getImageData(to.x, to.y, to.w, to.h);

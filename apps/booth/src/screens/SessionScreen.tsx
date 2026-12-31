@@ -7,6 +7,8 @@ import { fromPromise } from 'xstate';
 import { useBoothLink } from '../booth-link/store';
 import { CameraProblem } from '../camera-ui/CameraProblem';
 import { CameraStage } from '../camera-ui/CameraStage';
+import { Guide } from '../camera-ui/Guide';
+import { guide, mirror } from '../camera-ui/options';
 import type { CameraState } from '../camera-ui/use-camera';
 import { lookOf } from '../edit/look';
 import { useOverlays } from '../edit/overlays';
@@ -63,7 +65,7 @@ const boothMachine = sessionMachine.provide({
   actors: {
     capture: fromPromise<Blob, CaptureInput>(async ({ input: { video, session, index } }) => {
       if (!video) throw new CameraError('not-ready');
-      const photo = await capturePhoto(video);
+      const photo = await capturePhoto(video, mirror.on());
       if (session.eventId) await safely(() => store.savePhoto(session, index, photo));
       return photo;
     }),
@@ -213,8 +215,10 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
           <CameraStage
             stream={camera.stream}
             videoRef={videoRef}
+            mirror={mirror.on()}
             {...(slotSize ? { slotRatio: slotSize.w / slotSize.h } : {})}
           >
+            {(ready || counting) && guide.on() && <Guide />}
             {state.matches('countdown') && remaining > 0 && (
               <div className="countdown" key={remaining} aria-live="assertive">
                 {remaining}
@@ -343,6 +347,9 @@ export function SessionScreen({ camera, countdownSeconds }: Props) {
             failed={error !== null}
             onFilter={(filter) => {
               send({ type: 'LOOK', filter });
+            }}
+            onCrops={(crops) => {
+              send({ type: 'LOOK', crops });
             }}
             onFinish={() => {
               send({ type: 'FINISH' });

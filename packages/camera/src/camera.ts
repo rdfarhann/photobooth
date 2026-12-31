@@ -48,8 +48,8 @@ export function stopCamera(stream: MediaStream | null | undefined): void {
   });
 }
 
-/** Mengambil satu frame pada resolusi kamera sebenarnya. Hasil tidak tercermin. */
-export async function capturePhoto(video: HTMLVideoElement): Promise<Blob> {
+/** Mengambil satu frame pada resolusi kamera sebenarnya. `mirror` membalik kiri dan kanan. */
+export async function capturePhoto(video: HTMLVideoElement, mirror = false): Promise<Blob> {
   const { videoWidth: width, videoHeight: height } = video;
   if (video.readyState < 2 || width === 0 || height === 0) throw new CameraError('not-ready');
   const canvas = document.createElement('canvas');
@@ -57,6 +57,10 @@ export async function capturePhoto(video: HTMLVideoElement): Promise<Blob> {
   canvas.height = height;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Kanvas 2D tidak tersedia');
+  if (mirror) {
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
+  }
   ctx.drawImage(video, 0, 0, width, height);
   return new Promise((resolve, reject) => {
     canvas.toBlob(

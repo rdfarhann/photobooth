@@ -1,5 +1,5 @@
 import { FREE_PLAN, type BoothConfig, type Template } from '@photobooth/contracts';
-import type { FilterId, FrameId } from '@photobooth/imaging';
+import type { Crop, FilterId, FrameId } from '@photobooth/imaging';
 import Dexie, { type Table } from 'dexie';
 
 /** Template yang bisa langsung digambar, ditambah ID untuk dilaporkan ke server. */
@@ -17,6 +17,8 @@ export interface SessionRecord {
   qrToken: string;
   frame: FrameId;
   filter: FilterId;
+  /** Geseran dan zoom per foto, bila tamu mengaturnya. */
+  crops?: readonly (Crop | undefined)[] | undefined;
   /** Frame milik penyelenggara. Menggantikan pilihan frame bawaan. */
   overlayId?: string | undefined;
   watermark: boolean;
@@ -98,8 +100,12 @@ export class SessionStore {
     });
   }
 
-  async saveLook(id: string, look: Pick<SessionRecord, 'frame' | 'filter'>): Promise<void> {
-    await this.db.sessions.update(id, { ...look, updatedAt: Date.now() });
+  async saveLook(
+    id: string,
+    look: Pick<SessionRecord, 'frame' | 'filter' | 'crops'>,
+  ): Promise<void> {
+    const { frame, filter, crops } = look;
+    await this.db.sessions.update(id, { frame, filter, crops, updatedAt: Date.now() });
   }
 
   async complete(session: SessionRecord, strip: Blob): Promise<void> {

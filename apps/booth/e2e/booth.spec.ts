@@ -25,7 +25,7 @@ const inspect = (page: Page, jpeg: Buffer, points: [number, number][]) =>
 const isRed = ([r = 0, , b = 0]: number[]) => r > 150 && b < 100;
 const isBlue = ([r = 0, , b = 0]: number[]) => b > 150 && r < 100;
 
-test('empat foto menjadi strip siap cetak yang tidak tercermin', async ({ page }) => {
+test('empat foto menjadi strip siap cetak, searah dengan layar', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('video')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
   await begin(page);
@@ -60,8 +60,9 @@ test('empat foto menjadi strip siap cetak yang tidak tercermin', async ({ page }
   );
   expect([image.width, image.height]).toEqual([600, 1800]);
   slotCenters.forEach((_, i) => {
-    expect(isRed(image.colors[i * 2] ?? [])).toBe(true);
-    expect(isBlue(image.colors[i * 2 + 1] ?? [])).toBe(true);
+    // Kamera melihat merah di kiri; layar menampilkannya di kanan seperti cermin.
+    expect(isBlue(image.colors[i * 2] ?? [])).toBe(true);
+    expect(isRed(image.colors[i * 2 + 1] ?? [])).toBe(true);
   });
 });
 
@@ -227,6 +228,101 @@ test('pilihan frame, filter, dan foto ulang masuk ke strip', async ({ page, cont
   await expect
     .poll(async () => Object.keys((await stored(page))[0]?.files ?? {}).sort())
     .toEqual(['raw-0', 'raw-1', 'raw-2', 'raw-3', 'strip', 'thumb', 'web']);
+});
+
+/** Warna di beberapa titik strip yang tampil di layar hasil. */
+async function stripColors(page: Page, points: [number, number][]) {
+  const bytes = await page
+    .locator('.strip')
+    .evaluate(async (img: HTMLImageElement) =>
+      Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())),
+    );
+  return (await inspect(page, Buffer.from(bytes), points)).colors;
+}
+
+test('tanpa cermin: layar dan hasil sama-sama searah dengan kamera', async ({ page }) => {
+  await page.goto('/#cek');
+  await page.getByLabel('Kamera seperti cermin').uncheck();
+  await page.getByLabel('Kotak bantu posisi saat memotret').uncheck();
+  await expect(page.locator('video')).toHaveCSS('transform', 'none');
+  await page.getByRole('link', { name: 'Kembali ke booth' }).click();
+  await expect(page.locator('video')).toHaveCSS('transform', 'none');
+  await begin(page, 'Kartu 1 foto');
+  await expect(page.locator('.countdown')).toBeVisible();
+  await expect(page.locator('.guide')).toHaveCount(0);
+  await toEdit(page);
+  await finish(page);
+  const [left = [], right = []] = await stripColors(page, [
+    [300, 500],
+    [1500, 500],
+  ]);
+  expect([isRed(left), isBlue(right)]).toEqual([true, true]);
+});
+
+test('kotak bantu tampil saat bersiap, dan tidak ikut terfoto', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mulai foto' }).click();
+  await page.getByRole('radio', { name: 'Kartu 1 foto' }).check();
+  await page.getByRole('button', { name: 'Setuju, mulai' }).click();
+  await page.getByRole('button', { name: 'Pakai frame ini' }).click();
+  await expect(page.locator('.guide')).toBeVisible();
+  const [guide, stage] = await Promise.all(
+    ['.guide', '.room .stage'].map((s) => page.locator(s).boundingBox()),
+  );
+  const middle = (b: typeof guide) => (b?.x ?? 0) + (b?.width ?? 0) / 2;
+  expect(Math.abs(middle(guide ?? null) - middle(stage ?? null))).toBeLessThan(1.5);
+  await page.getByRole('button', { name: 'Ambil foto' }).click();
+  await expect(page.getByAltText('Hasil foto 1')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('.guide')).toHaveCount(0);
+});
+
+test('tamu menggeser dan memperbesar foto, dan hasilnya ikut berubah', async ({
+  page,
+  context,
+}) => {
+  await linkBooth(context);
+  await page.goto('/');
+  await begin(page, 'Strip 4 foto');
+  await toEdit(page);
+  const drag = async (dx: number) => {
+    const box = await page.locator('.adjust-photo').boundingBox();
+    if (!box) throw new Error('Foto tidak tampil');
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * (0.5 + dx), y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await page.getByRole('button', { name: 'Geser atau zoom foto' }).click();
+  await expect(page.getByRole('heading', { name: 'Atur foto 1' })).toBeVisible();
+  await page.getByRole('slider', { name: 'Zoom' }).fill('2');
+  // Foto 1 digeser ke kanan sampai sisi kirinya, yang biru, memenuhi slot.
+  await drag(0.45);
+  await drag(0.45);
+  // Foto 2 digeser ke arah sebaliknya, foto 3 diubah lalu dikembalikan.
+  await page.getByRole('button', { name: 'Atur foto 2' }).click();
+  await page.getByRole('slider', { name: 'Zoom' }).fill('2');
+  await drag(-0.45);
+  await drag(-0.45);
+  await page.getByRole('button', { name: 'Atur foto 3' }).click();
+  await page.getByRole('slider', { name: 'Zoom' }).fill('2');
+  await drag(0.45);
+  await page.getByRole('button', { name: 'Posisi awal' }).click();
+  await page.getByRole('button', { name: 'Simpan posisi' }).click();
+  await finish(page);
+  const colors = await stripColors(
+    page,
+    [220, 607, 994, 1381].flatMap((y): [number, number][] => [
+      [60, y],
+      [540, y],
+    ]),
+  );
+  expect(colors.map((c) => (isBlue(c) ? 'biru' : isRed(c) ? 'merah' : '?'))).toEqual([
+    ...['biru', 'biru'],
+    ...['merah', 'merah'],
+    ...['biru', 'merah'],
+    ...['biru', 'merah'],
+  ]);
 });
 
 for (const [layout, width, height, shots] of [

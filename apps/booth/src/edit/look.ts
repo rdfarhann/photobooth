@@ -17,11 +17,12 @@ export function eventVariables(): Record<string, string> {
 }
 
 export const lookOf = (
-  s: Pick<SessionRecord, 'frame' | 'filter' | 'watermark' | 'overlayId'>,
+  s: Pick<SessionRecord, 'frame' | 'filter' | 'crops' | 'watermark' | 'overlayId'>,
 ): Look => ({
   variables: eventVariables(),
   frame: s.frame,
   filter: s.filter,
+  crops: s.crops,
   overlay: overlayOf(s.overlayId),
   watermark: s.watermark ? BRAND : undefined,
 });

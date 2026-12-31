@@ -424,6 +424,7 @@ p {
 }
 .edit-side {
   display: grid;
+  min-width: 0;
   gap: 1.3rem;
 }
 .edit-side h1 {
@@ -441,6 +442,57 @@ p {
 }
 .filters .pick {
   grid-template-rows: calc(6.6 * var(--u)) auto;
+}
+/* Geser dan zoom satu foto */
+.edit-strip .slot {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.edit-strip .slot[aria-pressed='true'] {
+  outline: 0.3rem solid var(--velvet);
+  outline-offset: -0.1rem;
+}
+.edit-strip .slot:focus-visible {
+  outline: 0.3rem solid var(--deep);
+}
+.adjust {
+  display: grid;
+  gap: 1rem;
+}
+.adjust-photo {
+  justify-self: start;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.adjust-photo:active {
+  cursor: grabbing;
+}
+.adjust-photo:focus-visible {
+  outline: 0.25rem solid var(--velvet);
+  outline-offset: 0.2rem;
+}
+.adjust-zoom {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+.adjust-zoom label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 1rem;
+  font-weight: 800;
+}
+.adjust-zoom input {
+  flex: 1;
+  min-width: 6rem;
+  height: 2.75rem;
+  accent-color: var(--velvet);
+  cursor: pointer;
 }
 .edit-foot {
   display: flex;
@@ -668,8 +720,53 @@ p {
   height: 100%;
   object-fit: cover;
   object-position: 50% 40%;
-  /* Hanya preview yang dicerminkan; foto hasil tidak. */
+}
+/* Foto hasil dibalik dengan pengaturan yang sama, jadi selalu searah dengan layar. */
+.stage-video[data-mirror='true'] {
   transform: scaleX(-1);
+}
+/* Sudut menandai batas aman; garis tegak menandai tengah foto. */
+.guide {
+  position: absolute;
+  inset: 8% 14%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 0.15rem rgb(0 0 0 / 0.75));
+}
+.guide i {
+  position: absolute;
+  width: 16%;
+  aspect-ratio: 1;
+  border: 0 solid var(--milk);
+}
+.guide i:nth-child(1) {
+  inset: 0 auto auto 0;
+  border-width: 0.25rem 0 0 0.25rem;
+}
+.guide i:nth-child(2) {
+  inset: 0 0 auto auto;
+  border-width: 0.25rem 0.25rem 0 0;
+}
+.guide i:nth-child(3) {
+  inset: auto auto 0 0;
+  border-width: 0 0 0.25rem 0.25rem;
+}
+.guide i:nth-child(4) {
+  inset: auto 0 0 auto;
+  border-width: 0 0.25rem 0.25rem 0;
+}
+.guide::before,
+.guide::after {
+  content: '';
+  position: absolute;
+  opacity: 0.8;
+}
+.guide::before {
+  inset: 0 auto 0 50%;
+  border-left: 0.15rem dashed var(--milk);
+}
+.guide::after {
+  inset: 38% 0 auto;
+  border-top: 0.15rem dashed var(--milk);
 }
 /* Foto yang baru diambil, dipotong sama seperti di strip. */
 .review {
@@ -1129,4 +1226,7 @@ p {
     display: grid;
     justify-items: center;
   }
+}
+.tick-help {
+  margin: -0.9rem 0 0 2rem;
 }

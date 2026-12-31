@@ -69,7 +69,7 @@ type Event =
   /** Tamu menekan Ambil foto. */
   | { type: 'SHOOT' }
   | { type: 'KEEP' }
-  | { type: 'LOOK'; frame?: FrameId; filter?: FilterId }
+  | { type: 'LOOK'; frame?: FrameId; filter?: FilterId; crops?: SessionRecord['crops'] }
   | { type: 'RETAKE' }
   | { type: 'FINISH' }
   | { type: 'CAMERA_LOST' }
@@ -185,6 +185,7 @@ export const sessionMachine = setup({
               ...session,
               frame: event.frame ?? session.frame,
               filter: event.filter ?? session.filter,
+              crops: event.crops ?? session.crops,
             },
           }
         : {},
